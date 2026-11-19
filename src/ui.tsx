@@ -1,0 +1,255 @@
+import { ReactNode, useEffect, useRef, useState } from 'react'
+import {
+  Briefcase,
+  Bus,
+  CircleDashed,
+  CreditCard,
+  Gamepad2,
+  Gift,
+  GraduationCap,
+  HeartPulse,
+  Home,
+  Laptop,
+  LucideIcon,
+  Receipt,
+  ShoppingBag,
+  Store,
+  Utensils,
+  X,
+} from 'lucide-react'
+import { Tx, catOf, parseYmd, rp } from './lib'
+
+const ICONS: Record<string, LucideIcon> = {
+  makan: Utensils,
+  tinggal: Home,
+  transport: Bus,
+  tagihan: Receipt,
+  kesehatan: HeartPulse,
+  pendidikan: GraduationCap,
+  cicilan: CreditCard,
+  hiburan: Gamepad2,
+  belanja: ShoppingBag,
+  gaji: Briefcase,
+  freelance: Laptop,
+  usaha: Store,
+  kiriman: Gift,
+}
+export function CatIcon({ id, size = 18 }: { id: string; size?: number }) {
+  const I = ICONS[id] ?? CircleDashed
+  return <I size={size} strokeWidth={1.7} />
+}
+
+/** Tanda Ascent: anak tangga yang naik. */
+export function Mark({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M2.5 20.5h6v-5.5h5.5V9.5h5.5V3.5" stroke="currentColor" strokeWidth="3" />
+    </svg>
+  )
+}
+
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-head">
+          <h2>{title}</h2>
+          <button className="sheet-close" onClick={onClose} aria-label="Tutup">
+            <X size={18} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function MoneyInput({
+  value,
+  onChange,
+  big,
+  autoFocus,
+}: {
+  value: number
+  onChange: (n: number) => void
+  big?: boolean
+  autoFocus?: boolean
+}) {
+  return (
+    <div className={'input money' + (big ? ' money-big' : '')}>
+      <span>Rp</span>
+      <input
+        inputMode="numeric"
+        autoFocus={autoFocus}
+        placeholder="0"
+        value={value ? value.toLocaleString('id-ID') : ''}
+        onChange={(e) => onChange(Number(e.target.value.replace(/\D/g, '').slice(0, 12)) || 0)}
+      />
+    </div>
+  )
+}
+
+/** `htmlFor`: kontrol di dalamnya punya tombol lain; `group`: isinya sekumpulan tombol pilihan. */
+export function Field({
+  label,
+  hint,
+  error,
+  htmlFor,
+  group,
+  children,
+}: {
+  label: string
+  hint?: string
+  error?: string
+  htmlFor?: string
+  group?: boolean
+  children: ReactNode
+}) {
+  const cls = 'field' + (error ? ' has-error' : '')
+  const foot = error ? (
+    <span className="field-error" role="alert">
+      {error}
+    </span>
+  ) : (
+    hint && <span className="field-hint">{hint}</span>
+  )
+  if (group)
+    return (
+      <div className={cls} role="group" aria-label={label}>
+        <span className="field-label">{label}</span>
+        {children}
+        {foot}
+      </div>
+    )
+  if (htmlFor)
+    return (
+      <div className={cls}>
+        <label className="field-label" htmlFor={htmlFor}>
+          {label}
+        </label>
+        {children}
+        {foot}
+      </div>
+    )
+  return (
+    <label className={cls}>
+      <span className="field-label">{label}</span>
+      {children}
+      {foot}
+    </label>
+  )
+}
+
+const shortDay = (s: string) => parseYmd(s).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+
+export function TxRow({ t, onDelete }: { t: Tx; onDelete?: () => void }) {
+  return (
+    <div className="tx">
+      <span className="tx-ico">
+        <CatIcon id={t.category} />
+      </span>
+      <div className="tx-main">
+        <b>{t.note || catOf(t.category).label}</b>
+        <small>
+          {catOf(t.category).label} · {shortDay(t.date)}
+        </small>
+      </div>
+      <div className={'tx-amt num' + (t.type === 'income' ? ' in' : '')}>
+        {t.type === 'income' ? '+' : '−'}
+        {rp(t.amount)}
+      </div>
+      {onDelete && (
+        <button className="tx-del" aria-label={`Hapus ${t.note || catOf(t.category).label}`} onClick={onDelete}>
+          <X size={16} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Angka berhitung naik ke nilai tujuan; langsung tampil bila pengguna meminta gerak dikurangi. */
+export function useCountUp(target: number, ms = 700) {
+  const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [v, setV] = useState(() => (still() ? target : 0))
+  const shown = useRef(v)
+  useEffect(() => {
+    if (still()) {
+      shown.current = target
+      setV(target)
+      return
+    }
+    const start = shown.current
+    const t0 = performance.now()
+    let raf = 0
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / ms)
+      shown.current = Math.round(start + (target - start) * (1 - (1 - p) ** 3))
+      setV(shown.current)
+      if (p < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [target, ms])
+  return v
+}
+
+export function Facts({ items }: { items: [label: string, value: string][] }) {
+  if (!items.length) return null
+  return (
+    <dl className="facts">
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd className="num">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export function Meter({ value, tone = 'lime' }: { value: number; tone?: 'lime' | 'ink' | 'warn' | 'grey' }) {
+  return (
+    <div className="meter">
+      <i className={tone} style={{ width: Math.max(0, Math.min(1, value)) * 100 + '%' }} />
+    </div>
+  )
+}
+
+/** Elemen khas Ascent: pendapatan dibagi jadi pokok, non-pokok, dan sisa. */
+export function SplitBar({ income, essential, nonEssential }: { income: number; essential: number; nonEssential: number }) {
+  const spent = essential + nonEssential
+  const left = income - spent
+  const scale = Math.max(income, spent, 1)
+  const w = (n: number) => (Math.max(0, n) / scale) * 100 + '%'
+  const rows: [string, string, number][] = [
+    ['ess', 'Kebutuhan', essential],
+    ['non', 'Keinginan', nonEssential],
+    [left >= 0 ? 'left' : 'over', left >= 0 ? 'Sisa' : 'Kurang', Math.abs(left)],
+  ]
+  return (
+    <div className="split">
+      <div className="split-bar" role="img" aria-label={`Kebutuhan ${rp(essential)}, keinginan ${rp(nonEssential)}, ${left >= 0 ? 'sisa' : 'kurang'} ${rp(Math.abs(left))}`}>
+        <i className="ess" style={{ width: w(essential) }} />
+        <i className="non" style={{ width: w(nonEssential) }} />
+        {left > 0 && <i className="left" style={{ width: w(left) }} />}
+        {left < 0 && income > 0 && <b className="cap" style={{ left: w(income) }} />}
+      </div>
+      <dl className="split-legend">
+        {rows.map(([k, label, v]) => (
+          <div key={k}>
+            <dt>
+              <i className={k} />
+              {label}
+            </dt>
+            <dd className="num">{rp(v)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}

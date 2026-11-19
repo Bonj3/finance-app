@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+
+# Secrets / environment
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Rendered ad video (jangan diupload)
+iklan-ascent/out/
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.avi
+
+# Dokumen lokal (tidak diupload)
+/Ascent AI Financial Mentor.pdf
+/BAB 1 Pendahuluan - Rapi.docx
+/Finance App.jpg
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+.idea/
+*.swp

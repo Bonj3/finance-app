@@ -1,0 +1,14 @@
+{
+  "name": "Ascent — AI Financial Mentor",
+  "short_name": "Ascent",
+  "description": "Temukan penyebab stagnasi finansialmu, bukan sekadar mencatat pengeluaran.",
+  "lang": "id",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#c9d5c0",
+  "theme_color": "#c9d5c0",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
