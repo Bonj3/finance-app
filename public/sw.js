@@ -1,19 +1,44 @@
-// Service worker sederhana: network-first, fallback ke cache agar app tetap terbuka saat offline.
-const CACHE = 'ascent-v1'
+// Service worker Ascent: tidak men-cache /api/* & respons auth; navigasi network-first.
+const CACHE = 'ascent-v2'
 
 self.addEventListener('install', () => self.skipWaiting())
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  )
+})
 
 self.addEventListener('fetch', (e) => {
   const req = e.request
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return
+  if (req.method !== 'GET') return
+  const url = new URL(req.url)
+  if (url.origin !== location.origin) return
+
+  // Jangan pernah men-cache endpoint API atau respons autentikasi.
+  if (url.pathname.startsWith('/api/')) return
+
+  // Navigasi halaman memakai network-first agar rute baru tidak mendapat index.html lama.
+  if (req.mode === 'navigate') {
+    e.respondWith(
+      fetch(req).catch(() => caches.match('/index.html').then((hit) => hit || caches.match('/')))
+    )
+    return
+  }
+
+  // Aset statis: network-first dengan fallback cache.
   e.respondWith(
     fetch(req)
       .then((res) => {
-        const copy = res.clone()
-        caches.open(CACHE).then((c) => c.put(req, copy))
+        if (res.ok) {
+          const copy = res.clone()
+          caches.open(CACHE).then((c) => c.put(req, copy))
+        }
         return res
       })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match('/')))
+      .catch(() => caches.match(req))
   )
 })

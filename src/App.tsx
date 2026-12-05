@@ -1,10 +1,31 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { BarChart3, House, Plus, Stethoscope, Target } from 'lucide-react'
-import { SheetName, State, Store, StoreCtx, Tab, loadState, saveState } from './lib'
-import { currentEmail, deleteAccount, logout, seedDemo } from './auth'
-import { computeMetrics, detectBottlenecks, generateWeek } from './engine'
-import { currentHypotheses } from './ai'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { BarChart3, House, LogOut, Plus, Stethoscope, Target, User, X } from 'lucide-react'
+import { useIsWideNav } from './breakpoints'
+import {
+  AiResult,
+  Mission,
+  Profile,
+  SheetName,
+  State,
+  Store,
+  StoreCtx,
+  Tab,
+  Tx,
+  emptyState,
+  uid,
+} from './lib'
+import { AuthUser, deleteAccount, fetchMe, logout } from './auth'
+import { reassess } from './engine'
+import { usePageMeta } from './meta'
+import { Mark } from './ui'
+import PublicLayout from './components/PublicLayout'
+import Landing from './screens/Landing'
+import HowItWorks from './screens/HowItWorks'
+import Security from './screens/Security'
+import Faq from './screens/Faq'
 import Auth from './screens/Auth'
+import NotFound from './screens/NotFound'
 import Onboarding from './screens/Onboarding'
 import HomeScreen from './screens/Home'
 import StatsScreen from './screens/Stats'
@@ -20,88 +41,606 @@ const NAV: { tab: Tab; label: string; Icon: typeof House }[] = [
   { tab: 'missions', label: 'Misi', Icon: Target },
 ]
 
+async function apiJson<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: T | null; message?: string }> {
+  try {
+    const res = await fetch(url, {
+      credentials: 'include',
+      ...init,
+      headers: {
+        ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(init?.headers ?? {}),
+      },
+    })
+    const data = (await res.json().catch(() => null)) as (T & { message?: string; error?: string }) | null
+    return { ok: res.ok, status: res.status, data, message: data?.message }
+  } catch {
+    return { ok: false, status: 0, data: null, message: 'Tidak bisa terhubung ke server.' }
+  }
+}
+
 export default function App() {
-  const [email, setEmail] = useState<string | null>(() => {
-    seedDemo()
-    return currentEmail()
-  })
-  return (
+  const [user, setUser] = useState<AuthUser | null>(null)
+  const [checking, setChecking] = useState(true)
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    let active = true
+    fetchMe().then((u) => {
+      if (!active) return
+      setUser(u)
+      setChecking(false)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const handleAuth = useCallback(
+    (u: AuthUser) => {
+      setUser(u)
+      navigate('/app', { replace: true })
+    },
+    [navigate]
+  )
+
+  const checkingView = (
     <div className="app">
-      {email ? (
-        <Session
-          key={email}
-          email={email}
-          onLogout={() => {
-            logout()
-            setEmail(null)
-          }}
-          onRemove={() => {
-            deleteAccount(email)
-            seedDemo()
-            setEmail(null)
-          }}
-        />
-      ) : (
-        <Auth onAuth={setEmail} />
-      )}
+      <div className="screen auth-loading">
+        <p className="fine">Memeriksa sesi masuk...</p>
+      </div>
     </div>
+  )
+
+  return (
+    <Routes>
+      <Route
+        path="/"
+        element={
+          <PublicLayout loggedIn={!!user}>
+            <Landing />
+          </PublicLayout>
+        }
+      />
+      <Route
+        path="/cara-kerja"
+        element={
+          <PublicLayout loggedIn={!!user}>
+            <HowItWorks />
+          </PublicLayout>
+        }
+      />
+      <Route
+        path="/keamanan"
+        element={
+          <PublicLayout loggedIn={!!user}>
+            <Security />
+          </PublicLayout>
+        }
+      />
+      <Route
+        path="/faq"
+        element={
+          <PublicLayout loggedIn={!!user}>
+            <Faq />
+          </PublicLayout>
+        }
+      />
+      <Route
+        path="/masuk"
+        element={
+          checking ? (
+            checkingView
+          ) : user ? (
+            <Navigate to="/app" replace />
+          ) : (
+            <Auth mode="login" onAuth={handleAuth} />
+          )
+        }
+      />
+      <Route
+        path="/daftar"
+        element={
+          checking ? (
+            checkingView
+          ) : user ? (
+            <Navigate to="/app" replace />
+          ) : (
+            <Auth mode="register" onAuth={handleAuth} />
+          )
+        }
+      />
+      <Route
+        path="/app"
+        element={
+          checking ? (
+            checkingView
+          ) : !user ? (
+            <Navigate to="/masuk" replace />
+          ) : (
+            <div className="app">
+              <Session
+                key={user.id}
+                email={user.email}
+                onLogout={async () => {
+                  await logout()
+                  setUser(null)
+                  navigate('/masuk', { replace: true })
+                }}
+                onRemove={async () => {
+                  const ok = await deleteAccount()
+                  if (ok) {
+                    setUser(null)
+                    navigate('/', { replace: true })
+                  }
+                }}
+              />
+            </div>
+          )
+        }
+      />
+      <Route
+        path="*"
+        element={
+          <PublicLayout loggedIn={!!user}>
+            <NotFound loggedIn={!!user} />
+          </PublicLayout>
+        }
+      />
+    </Routes>
   )
 }
 
-function Session({ email, onLogout, onRemove }: { email: string; onLogout: () => void; onRemove: () => void }) {
-  const [s, setS] = useState<State>(() => loadState(email))
+function Session({
+  email,
+  onLogout,
+  onRemove,
+}: {
+  email: string
+  onLogout: () => Promise<void>
+  onRemove: () => Promise<void>
+}) {
+  usePageMeta('Ascent — Aplikasi', 'Kelola arus kas, diagnosis hambatan utama, dan misi mingguanmu di Ascent.', '/app')
+  const [s, setS] = useState<State>(emptyState)
+  const [loading, setLoading] = useState(true)
+  const [loadErr, setLoadErr] = useState<string | null>(null)
+  const [syncError, setSyncError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('home')
   const [sheet, setSheet] = useState<SheetName>(null)
+  const wideNav = useIsWideNav()
 
-  useEffect(() => saveState(email, s), [email, s])
+  const stateRef = useRef(s)
+  stateRef.current = s
+  const confirmedProfileRef = useRef<{ onboarded: boolean; profile: Profile }>({
+    onboarded: emptyState.onboarded,
+    profile: emptyState.profile,
+  })
+  const profileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const generatingWeekRef = useRef(false)
 
-  // Susun misi minggu ini begitu diagnosis tersedia (juga setelah reassessment).
+  const reloadState = useCallback(async () => {
+    setLoading(true)
+    setLoadErr(null)
+    const res = await apiJson<State>('/api/state')
+    if (res.ok && res.data) {
+      setS(res.data)
+      confirmedProfileRef.current = { onboarded: res.data.onboarded, profile: res.data.profile }
+      setSyncError(null)
+    } else {
+      setLoadErr(res.message || 'Gagal memuat data akunmu dari server.')
+    }
+    setLoading(false)
+  }, [])
+
   useEffect(() => {
-    if (!s.onboarded || s.profile.plan !== 'plus' || s.week) return
-    const m = computeMetrics(s)
-    const { hyps } = currentHypotheses(s, m, detectBottlenecks(m)[0])
-    if (hyps.length) setS((x) => (x.week ? x : { ...x, week: generateWeek(x, hyps, m) }))
-  }, [s])
+    void reloadState()
+    return () => {
+      if (profileTimerRef.current) clearTimeout(profileTimerRef.current)
+    }
+  }, [reloadState])
+
+  // Susun misi minggu ini dari server begitu diagnosis tersedia (juga setelah reassessment).
+  useEffect(() => {
+    if (loading || loadErr) return
+    if (!s.onboarded || s.profile.plan !== 'plus' || s.week || generatingWeekRef.current) return
+    generatingWeekRef.current = true
+    apiJson<{ week: State['week'] }>('/api/week/generate', { method: 'POST' })
+      .then((res) => {
+        if (res.ok && res.data?.week) {
+          setS((x) => (x.week ? x : { ...x, week: res.data!.week }))
+        }
+      })
+      .finally(() => {
+        generatingWeekRef.current = false
+      })
+  }, [loading, loadErr, s.onboarded, s.profile.plan, s.week])
+
+  const clearSyncError = useCallback(() => setSyncError(null), [])
+
+  const flushProfile = useCallback(async (onboarded: boolean, profile: Profile): Promise<boolean> => {
+    const res = await apiJson<{ onboarded: boolean; profile: Profile }>('/api/profile', {
+      method: 'PUT',
+      body: JSON.stringify({ onboarded, profile }),
+    })
+    if (res.ok && res.data) {
+      confirmedProfileRef.current = { onboarded: res.data.onboarded, profile: res.data.profile }
+      return true
+    }
+    const prev = confirmedProfileRef.current
+    setS((x) => ({ ...x, onboarded: prev.onboarded, profile: prev.profile }))
+    setSyncError(res.message || 'Gagal menyimpan profil ke server. Perubahan dibatalkan.')
+    return false
+  }, [])
+
+  const saveProfile = useCallback(
+    async (patch: Partial<Profile>, opts?: { onboarded?: boolean; immediate?: boolean }): Promise<boolean> => {
+      const cur = stateRef.current
+      const nextOnboarded = opts?.onboarded ?? cur.onboarded
+      const nextProfile: Profile = { ...cur.profile, ...patch }
+      setSyncError(null)
+      setS((x) => ({
+        ...x,
+        onboarded: opts?.onboarded ?? x.onboarded,
+        profile: { ...x.profile, ...patch },
+      }))
+
+      if (profileTimerRef.current) {
+        clearTimeout(profileTimerRef.current)
+        profileTimerRef.current = null
+      }
+
+      if (opts?.immediate) {
+        return flushProfile(nextOnboarded, nextProfile)
+      }
+
+      return new Promise((resolve) => {
+        profileTimerRef.current = setTimeout(async () => {
+          profileTimerRef.current = null
+          const latest = stateRef.current
+          resolve(await flushProfile(latest.onboarded, latest.profile))
+        }, 350)
+      })
+    },
+    [flushProfile]
+  )
+
+  const addTx = useCallback(async (input: Omit<Tx, 'id'>): Promise<boolean> => {
+    const optimisticTx: Tx = { ...input, id: uid() }
+    setSyncError(null)
+    setS((x) => ({ ...x, txs: [optimisticTx, ...x.txs] }))
+
+    const res = await apiJson<{ transaction: Tx }>('/api/transactions', {
+      method: 'POST',
+      body: JSON.stringify(optimisticTx),
+    })
+    if (res.ok && res.data?.transaction) {
+      setS((x) => ({
+        ...x,
+        txs: x.txs.map((t) => (t.id === optimisticTx.id ? res.data!.transaction : t)),
+      }))
+      return true
+    }
+    setS((x) => ({ ...x, txs: x.txs.filter((t) => t.id !== optimisticTx.id) }))
+    setSyncError(res.message || 'Gagal mencatat transaksi ke server. Perubahan dibatalkan.')
+    return false
+  }, [])
+
+  const updateTx = useCallback(async (tx: Tx): Promise<boolean> => {
+    const prev = stateRef.current.txs.find((t) => t.id === tx.id)
+    if (!prev) return false
+    setSyncError(null)
+    setS((x) => ({ ...x, txs: x.txs.map((t) => (t.id === tx.id ? tx : t)) }))
+
+    const res = await apiJson<{ transaction: Tx }>(`/api/transactions/${tx.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        type: tx.type,
+        amount: tx.amount,
+        category: tx.category,
+        date: tx.date,
+        note: tx.note,
+      }),
+    })
+    if (res.ok && res.data?.transaction) {
+      setS((x) => ({
+        ...x,
+        txs: x.txs.map((t) => (t.id === tx.id ? res.data!.transaction : t)),
+      }))
+      return true
+    }
+    setS((x) => ({ ...x, txs: x.txs.map((t) => (t.id === tx.id ? prev : t)) }))
+    setSyncError(res.message || 'Gagal memperbarui transaksi di server. Perubahan dibatalkan.')
+    return false
+  }, [])
+
+  const deleteTx = useCallback(async (id: string): Promise<boolean> => {
+    const prevList = stateRef.current.txs
+    setSyncError(null)
+    setS((x) => ({ ...x, txs: x.txs.filter((t) => t.id !== id) }))
+
+    const res = await apiJson(`/api/transactions/${id}`, { method: 'DELETE' })
+    if (res.ok) return true
+
+    setS((x) => ({ ...x, txs: prevList }))
+    setSyncError(res.message || 'Gagal menghapus transaksi di server. Perubahan dibatalkan.')
+    return false
+  }, [])
+
+  const patchMission = useCallback(async (id: string, patch: { done?: boolean; result?: Mission['result'] | null }) => {
+    const prevWeek = stateRef.current.week
+    if (!prevWeek) return
+    setSyncError(null)
+    setS((x) =>
+      x.week
+        ? {
+            ...x,
+            week: {
+              ...x.week,
+              missions: x.week.missions.map((m) =>
+                m.id === id
+                  ? {
+                      ...m,
+                      ...(patch.done !== undefined ? { done: patch.done } : {}),
+                      result: patch.result === null ? undefined : patch.result !== undefined ? patch.result : m.result,
+                    }
+                  : m
+              ),
+            },
+          }
+        : x
+    )
+
+    const res = await apiJson<{ mission: Mission }>(`/api/missions/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    })
+    if (res.ok && res.data?.mission) {
+      setS((x) =>
+        x.week
+          ? {
+              ...x,
+              week: {
+                ...x.week,
+                missions: x.week.missions.map((m) => (m.id === id ? res.data!.mission : m)),
+              },
+            }
+          : x
+      )
+      return
+    }
+    setS((x) => ({ ...x, week: prevWeek }))
+    setSyncError(res.message || 'Gagal memperbarui misi di server. Perubahan dibatalkan.')
+  }, [])
+
+  const closeWeek = useCallback(async (): Promise<boolean> => {
+    const prev = stateRef.current
+    if (!prev.week) return false
+    setSyncError(null)
+    const optimistic = reassess(prev)
+    setS(optimistic)
+
+    const res = await apiJson<{ evidence: State['evidence']; history: State['history']; week: null }>(
+      '/api/week/reassess',
+      { method: 'POST' }
+    )
+    if (res.ok && res.data) {
+      setS((x) => ({ ...x, evidence: res.data!.evidence, history: res.data!.history, week: null }))
+      return true
+    }
+    setS(prev)
+    setSyncError(res.message || 'Gagal menutup minggu di server. Perubahan dibatalkan.')
+    return false
+  }, [])
+
+  const saveAiResult = useCallback(async (ai: AiResult): Promise<boolean> => {
+    const prev = stateRef.current
+    setSyncError(null)
+    setS((x) => ({ ...x, ai, profile: { ...x.profile, aiConsent: true } }))
+
+    const res = await apiJson('/api/ai', {
+      method: 'POST',
+      body: JSON.stringify(ai),
+    })
+    if (res.ok) {
+      confirmedProfileRef.current = {
+        ...confirmedProfileRef.current,
+        profile: { ...confirmedProfileRef.current.profile, aiConsent: true },
+      }
+      return true
+    }
+    setS((x) => ({ ...x, ai: prev.ai, profile: { ...x.profile, aiConsent: prev.profile.aiConsent } }))
+    setSyncError(res.message || 'Gagal menyimpan hasil AI ke server.')
+    return false
+  }, [])
+
+  const revokeAi = useCallback(async () => {
+    const prev = stateRef.current
+    setSyncError(null)
+    setS((x) => ({ ...x, ai: null, profile: { ...x.profile, aiConsent: false } }))
+
+    const res = await apiJson('/api/ai', { method: 'DELETE' })
+    if (res.ok) {
+      confirmedProfileRef.current = {
+        ...confirmedProfileRef.current,
+        profile: { ...confirmedProfileRef.current.profile, aiConsent: false },
+      }
+      return
+    }
+    setS((x) => ({ ...x, ai: prev.ai, profile: { ...x.profile, aiConsent: prev.profile.aiConsent } }))
+    setSyncError(res.message || 'Gagal mencabut izin AI di server.')
+  }, [])
+
+  const resetDemo = useCallback(async () => {
+    setSyncError(null)
+    const res = await apiJson<State>('/api/state/reset-demo', { method: 'POST' })
+    if (res.ok && res.data) {
+      setS(res.data)
+      confirmedProfileRef.current = { onboarded: res.data.onboarded, profile: res.data.profile }
+      return
+    }
+    setSyncError(res.message || 'Gagal mengembalikan data contoh.')
+  }, [])
 
   const go = useCallback((t: Tab) => {
     setTab(t)
     window.scrollTo(0, 0)
   }, [])
+
   const store: Store = useMemo(
-    () => ({ s, set: setS, open: setSheet, go, email, logout: onLogout, removeAccount: onRemove }),
-    [s, go, email, onLogout, onRemove]
+    () => ({
+      s,
+      open: setSheet,
+      go,
+      email,
+      logout: onLogout,
+      removeAccount: onRemove,
+      syncError,
+      clearSyncError,
+      reloadState,
+      saveProfile,
+      addTx,
+      updateTx,
+      deleteTx,
+      patchMission,
+      closeWeek,
+      saveAiResult,
+      revokeAi,
+      resetDemo,
+    }),
+    [
+      s,
+      go,
+      email,
+      onLogout,
+      onRemove,
+      syncError,
+      clearSyncError,
+      reloadState,
+      saveProfile,
+      addTx,
+      updateTx,
+      deleteTx,
+      patchMission,
+      closeWeek,
+      saveAiResult,
+      revokeAi,
+      resetDemo,
+    ]
   )
   const close = useCallback(() => setSheet(null), [])
+
+  if (loading) {
+    return (
+      <div className="screen auth-loading">
+        <p className="fine">Memuat data keuanganmu...</p>
+      </div>
+    )
+  }
+
+  if (loadErr) {
+    return (
+      <div className="screen auth-loading">
+        <div className="card form">
+          <h1 className="card-title">Gagal memuat data</h1>
+          <p>{loadErr}</p>
+          <div className="two">
+            <button className="btn quiet" onClick={onLogout}>
+              Keluar
+            </button>
+            <button className="btn primary" onClick={reloadState}>
+              Coba lagi
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <StoreCtx.Provider value={store}>
       {!s.onboarded ? (
-        <Onboarding />
-      ) : (
         <>
-          {tab === 'home' && <HomeScreen />}
-          {tab === 'stats' && <StatsScreen />}
-          {tab === 'diagnosis' && <DiagnosisScreen />}
-          {tab === 'missions' && <MissionsScreen />}
-          {tab === 'profile' && <ProfileScreen />}
-
+          {syncError && (
+            <div className="sync-banner" role="alert">
+              <span>{syncError}</span>
+              <button type="button" className="sync-close" aria-label="Tutup pesan error" onClick={clearSyncError}>
+                <X size={16} />
+              </button>
+            </div>
+          )}
+          <Onboarding />
+        </>
+      ) : (
+        <div className="shell-layout">
           <nav className="nav" aria-label="Navigasi utama">
-            {NAV.slice(0, 2).map((n) => (
-              <NavBtn key={n.tab} {...n} active={tab === n.tab} onClick={() => go(n.tab)} />
-            ))}
-            <button className="nav-add" aria-label="Catat transaksi" onClick={() => setSheet('add')}>
-              <Plus size={24} strokeWidth={2.4} />
-            </button>
-            {NAV.slice(2).map((n) => (
-              <NavBtn key={n.tab} {...n} active={tab === n.tab} onClick={() => go(n.tab)} />
-            ))}
+            {wideNav ? (
+              <>
+                <div className="nav-brand">
+                  <Mark size={22} />
+                  <span>Ascent</span>
+                </div>
+                <button className="nav-add" title="Catat transaksi" onClick={() => setSheet('add')}>
+                  <Plus size={20} strokeWidth={2.4} />
+                  <span className="nav-add-label">Catat transaksi</span>
+                </button>
+                <div className="nav-list">
+                  {NAV.map((n) => (
+                    <NavBtn key={n.tab} {...n} active={tab === n.tab} onClick={() => go(n.tab)} />
+                  ))}
+                </div>
+                <div className="nav-footer">
+                  <button
+                    className={'nav-btn' + (tab === 'profile' ? ' active' : '')}
+                    title={s.profile.name || 'Profil'}
+                    aria-current={tab === 'profile' ? 'page' : undefined}
+                    onClick={() => go('profile')}
+                  >
+                    <User size={20} strokeWidth={1.8} />
+                    <span>{s.profile.name || 'Profil'}</span>
+                  </button>
+                  <button className="nav-btn nav-logout" title="Keluar" onClick={() => void onLogout()}>
+                    <LogOut size={20} strokeWidth={1.8} />
+                    <span>Keluar</span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                {NAV.slice(0, 2).map((n) => (
+                  <NavBtn key={n.tab} {...n} active={tab === n.tab} onClick={() => go(n.tab)} />
+                ))}
+                <button className="nav-add" onClick={() => setSheet('add')}>
+                  <Plus size={24} strokeWidth={2.4} />
+                  <span className="sr-only">Catat transaksi</span>
+                </button>
+                {NAV.slice(2).map((n) => (
+                  <NavBtn key={n.tab} {...n} active={tab === n.tab} onClick={() => go(n.tab)} />
+                ))}
+              </>
+            )}
           </nav>
+
+          <div className="main-col">
+            {syncError && (
+              <div className="sync-banner" role="alert">
+                <span>{syncError}</span>
+                <button type="button" className="sync-close" aria-label="Tutup pesan error" onClick={clearSyncError}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            {tab === 'home' && <HomeScreen />}
+            {tab === 'stats' && <StatsScreen />}
+            {tab === 'diagnosis' && <DiagnosisScreen />}
+            {tab === 'missions' && <MissionsScreen />}
+            {tab === 'profile' && <ProfileScreen />}
+          </div>
 
           {sheet === 'add' && <AddTxSheet onClose={close} />}
           {sheet === 'budget' && <BudgetSheet onClose={close} />}
           {sheet === 'txs' && <TxListSheet onClose={close} />}
           {sheet === 'plus' && <PlusSheet onClose={close} />}
-        </>
+        </div>
       )}
     </StoreCtx.Provider>
   )
@@ -109,7 +648,7 @@ function Session({ email, onLogout, onRemove }: { email: string; onLogout: () =>
 
 function NavBtn({ label, Icon, active, onClick }: { label: string; Icon: typeof House; active: boolean; onClick: () => void }) {
   return (
-    <button className={'nav-btn' + (active ? ' active' : '')} aria-current={active ? 'page' : undefined} onClick={onClick}>
+    <button className={'nav-btn' + (active ? ' active' : '')} title={label} aria-current={active ? 'page' : undefined} onClick={onClick}>
       <Icon size={20} strokeWidth={1.8} />
       <span>{label}</span>
     </button>

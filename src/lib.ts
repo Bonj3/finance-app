@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { Hypothesis } from './engine'
+import type { ScoreSnapshot } from './score'
 import type { Report } from './validator'
 
 export type TxType = 'income' | 'expense'
@@ -61,6 +62,7 @@ export interface State {
   history: Week[]
   evidence: Partial<Record<HypId, number>>
   ai: AiResult | null
+  scores?: ScoreSnapshot[]
 }
 
 export const emptyState: State = {
@@ -84,6 +86,7 @@ export const emptyState: State = {
   history: [],
   evidence: {},
   ai: null,
+  scores: [],
 }
 
 export interface Cat {
@@ -146,41 +149,25 @@ export const mondayOf = (d: Date) => {
 export const uid = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)
 
-// ---------- penyimpanan lokal (satu state per akun) ----------
-const KEY = 'ascent-state-v2:'
-export function loadState(email: string): State {
-  try {
-    const raw = localStorage.getItem(KEY + email)
-    if (!raw) return emptyState
-    const s = JSON.parse(raw)
-    return { ...emptyState, ...s, profile: { ...emptyState.profile, ...s.profile } }
-  } catch {
-    return emptyState
-  }
-}
-export function saveState(email: string, s: State) {
-  try {
-    localStorage.setItem(KEY + email, JSON.stringify(s))
-  } catch {
-    /* penyimpanan penuh / diblokir: app tetap jalan di memori */
-  }
-}
-export function clearState(email: string) {
-  try {
-    localStorage.removeItem(KEY + email)
-  } catch {
-    /* abaikan */
-  }
-}
-
 export interface Store {
   s: State
-  set: (fn: (s: State) => State) => void
   open: (sheet: SheetName) => void
   go: (tab: Tab) => void
   email: string
-  logout: () => void
-  removeAccount: () => void
+  logout: () => Promise<void> | void
+  removeAccount: () => Promise<void> | void
+  syncError: string | null
+  clearSyncError: () => void
+  reloadState: () => Promise<void>
+  saveProfile: (patch: Partial<Profile>, opts?: { onboarded?: boolean; immediate?: boolean }) => Promise<boolean>
+  addTx: (tx: Omit<Tx, 'id'>) => Promise<boolean>
+  updateTx: (tx: Tx) => Promise<boolean>
+  deleteTx: (id: string) => Promise<boolean>
+  patchMission: (id: string, patch: { done?: boolean; result?: Mission['result'] | null }) => Promise<void>
+  closeWeek: () => Promise<boolean>
+  saveAiResult: (ai: AiResult) => Promise<boolean>
+  revokeAi: () => Promise<void>
+  resetDemo: () => Promise<void>
 }
 export type Tab = 'home' | 'stats' | 'diagnosis' | 'missions' | 'profile'
 export type SheetName = 'add' | 'budget' | 'txs' | 'plus' | null

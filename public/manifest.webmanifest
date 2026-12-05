@@ -3,11 +3,11 @@
   "short_name": "Ascent",
   "description": "Temukan penyebab stagnasi finansialmu, bukan sekadar mencatat pengeluaran.",
   "lang": "id",
-  "start_url": "/",
+  "start_url": "/app",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#c9d5c0",
-  "theme_color": "#c9d5c0",
+  "background_color": "#eaf2ff",
+  "theme_color": "#eaf2ff",
   "icons": [
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
   ]

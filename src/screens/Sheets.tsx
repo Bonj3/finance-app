@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Check } from 'lucide-react'
-import { EXPENSE_CATS, INCOME_CATS, TxType, monthLabel, rp, uid, useStore, ymd } from '../lib'
+import { EXPENSE_CATS, INCOME_CATS, TxType, monthLabel, rp, useStore, ymd } from '../lib'
 import { computeMetrics } from '../engine'
 import { CatIcon, Field, MoneyInput, Sheet, TxRow } from '../ui'
 
 type P = { onClose: () => void }
 
 export function AddTxSheet({ onClose }: P) {
-  const { set } = useStore()
+  const { addTx } = useStore()
   const [type, setType] = useState<TxType>('expense')
   const [amount, setAmount] = useState(0)
   const [category, setCategory] = useState('makan')
@@ -20,7 +20,7 @@ export function AddTxSheet({ onClose }: P) {
     setCategory(t === 'expense' ? 'makan' : 'gaji')
   }
   const save = () => {
-    set((s) => ({ ...s, txs: [...s.txs, { id: uid(), type, amount, category, date, note: note.trim() || undefined }] }))
+    void addTx({ type, amount, category, date, note: note.trim() || undefined })
     onClose()
   }
 
@@ -59,12 +59,12 @@ export function AddTxSheet({ onClose }: P) {
 }
 
 export function BudgetSheet({ onClose }: P) {
-  const { s, set } = useStore()
+  const { s, saveProfile } = useStore()
   const m = useMemo(() => computeMetrics(s), [s])
   const max = Math.max(5_000_000, Math.ceil((m.income * 1.5) / 500_000) * 500_000)
   const [v, setV] = useState(s.profile.budget || Math.round(m.expense / 50_000) * 50_000)
   const save = (budget: number) => {
-    set((x) => ({ ...x, profile: { ...x.profile, budget } }))
+    void saveProfile({ budget }, { immediate: true })
     onClose()
   }
   return (
@@ -96,7 +96,7 @@ export function BudgetSheet({ onClose }: P) {
 }
 
 export function TxListSheet({ onClose }: P) {
-  const { s, set } = useStore()
+  const { s, deleteTx } = useStore()
   const groups = useMemo(() => {
     const out: [string, typeof s.txs][] = []
     for (const t of [...s.txs].sort((a, b) => b.date.localeCompare(a.date))) {
@@ -114,7 +114,7 @@ export function TxListSheet({ onClose }: P) {
           <h3 className="group-head">{monthLabel(k, true)}</h3>
           <div className="list">
             {list.map((t) => (
-              <TxRow key={t.id} t={t} onDelete={() => set((x) => ({ ...x, txs: x.txs.filter((y) => y.id !== t.id) }))} />
+              <TxRow key={t.id} t={t} onDelete={() => void deleteTx(t.id)} />
             ))}
           </div>
         </section>
@@ -124,10 +124,10 @@ export function TxListSheet({ onClose }: P) {
 }
 
 export function PlusSheet({ onClose }: P) {
-  const { s, set } = useStore()
+  const { s, saveProfile } = useStore()
   const plus = s.profile.plan === 'plus'
   const setPlan = (plan: 'free' | 'plus') => {
-    set((x) => ({ ...x, profile: { ...x.profile, plan } }))
+    void saveProfile({ plan }, { immediate: true })
     onClose()
   }
   return (

@@ -2,6 +2,7 @@
 // Tugasnya hanya meminta draf ke LLM; pemeriksaan isi draf dilakukan validator di src/validator.ts.
 import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
+import { Router } from 'express'
 import { z } from 'zod'
 
 const HYP_IDS = ['skill', 'access', 'time', 'habit', 'leak', 'debt'] as const
@@ -115,3 +116,19 @@ export async function handle(body: unknown, apiKey: string | undefined): Promise
     throw err
   }
 }
+
+export const hypothesesRouter = Router()
+
+hypothesesRouter.post('/', async (req, res) => {
+  try {
+    const out = await handle(req.body, process.env.ANTHROPIC_API_KEY)
+    res.status(out.status).json(out.json)
+  } catch (err) {
+    console.error('[ascent] /api/hypotheses', err)
+    res.status(500).json({ error: 'upstream' })
+  }
+})
+
+hypothesesRouter.all('/', (_req, res) => {
+  res.status(405).json({ error: 'bad_request' })
+})

@@ -11,9 +11,20 @@ export const DEMAND: { id: Demand; label: string }[] = [
 ]
 
 export default function Onboarding() {
-  const { s, set, logout } = useStore()
+  const { s, saveProfile, logout } = useStore()
   const [p, setP] = useState<Profile>(s.profile)
+  const [busy, setBusy] = useState(false)
   const up = (patch: Partial<Profile>) => setP((x) => ({ ...x, ...patch }))
+
+  const finish = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await saveProfile(p, { onboarded: true, immediate: true })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <div className="screen onb">
@@ -69,8 +80,8 @@ export default function Onboarding() {
         </Field>
       </div>
 
-      <button className="btn primary block" onClick={() => set((x) => ({ ...x, onboarded: true, profile: p }))}>
-        Lihat diagnosis pertamaku <ArrowRight size={18} />
+      <button className="btn primary block" disabled={busy} onClick={finish}>
+        {busy ? 'Menyimpan...' : 'Lihat diagnosis pertamaku'} <ArrowRight size={18} />
       </button>
     </div>
   )

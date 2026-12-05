@@ -6,7 +6,7 @@ import { AI_ERRORS, AiError, AiErrorCode, HYP_LABEL, currentHypotheses, reportLi
 import { Facts, Meter } from '../ui'
 
 export default function DiagnosisScreen() {
-  const { s, set, open } = useStore()
+  const { s, saveAiResult, open } = useStore()
   const m = useMemo(() => computeMetrics(s), [s])
   const bns = useMemo(() => detectBottlenecks(m), [m])
   const { hyps, ai, stale } = useMemo(() => currentHypotheses(s, m, bns[0]), [s, m, bns])
@@ -22,7 +22,7 @@ export default function DiagnosisScreen() {
     setBusy(true)
     try {
       const result = await runAi(s, m, bns[0])
-      set((x) => ({ ...x, ai: result, profile: { ...x.profile, aiConsent: true } }))
+      await saveAiResult(result)
     } catch (err) {
       setError(err instanceof AiError ? err.code : 'upstream')
     } finally {
@@ -60,126 +60,132 @@ export default function DiagnosisScreen() {
       <h1 className="title">Diagnosis</h1>
       <p className="sub">{m.basis}.</p>
 
-      <section className="card dark">
-        <span className="label">Hambatan utama</span>
-        <h2 className="card-title big">{bns[0].title}</h2>
-        <p>{bns[0].note}</p>
-        <Facts items={bns[0].facts} />
-        {bns.length > 1 && <p className="also">Juga terdeteksi: {bns.slice(1).map((b) => b.title.toLowerCase()).join(', ')}.</p>}
-      </section>
+      <div className="diag-grid">
+        <div className="diag-side">
+          <section className="card dark">
+            <span className="label">Hambatan utama</span>
+            <h2 className="card-title big">{bns[0].title}</h2>
+            <p>{bns[0].note}</p>
+            <Facts items={bns[0].facts} />
+            {bns.length > 1 && <p className="also">Juga terdeteksi: {bns.slice(1).map((b) => b.title.toLowerCase()).join(', ')}.</p>}
+          </section>
 
-      <div className="sec-head">
-        <h2 className="sec">Metrik</h2>
-        <span className="total">{risk ? `${risk} dari ${metrics.length} perlu perhatian` : 'Semua di batas wajar'}</span>
-      </div>
-      <dl className="card list metrics">
-        {metrics.map(([label, value, hint, ok]) => (
-          <div key={label} className={ok ? '' : 'risk'}>
-            <dt>
-              {label}
-              <small>{hint}</small>
-            </dt>
-            <dd className="num">{value}</dd>
+          <div className="sec-head">
+            <h2 className="sec">Metrik</h2>
+            <span className="total">{risk ? `${risk} dari ${metrics.length} perlu perhatian` : 'Semua di batas wajar'}</span>
           </div>
-        ))}
-      </dl>
+          <dl className="card list metrics">
+            {metrics.map(([label, value, hint, ok]) => (
+              <div key={label} className={ok ? '' : 'risk'}>
+                <dt>
+                  {label}
+                  <small>{hint}</small>
+                </dt>
+                <dd className="num">{value}</dd>
+              </div>
+            ))}
+          </dl>
 
-      <div className="sec-head">
-        <h2 className="sec">Hipotesis akar masalah</h2>
-      </div>
-      <p className="sub">Dugaan yang perlu diuji, bukan vonis.</p>
-
-      <section className="card ai" aria-live="polite">
-        <div className="row">
-          <h3 className="card-title flat">
-            <Sparkles size={16} /> Pendamping AI
-          </h3>
-          {ai && <span className="badge">{reportLine(ai.report)}</span>}
-        </div>
-        {asking ? (
-          <>
-            <p>
-              Yang dikirim ke penyedia AI: ringkasan angka bulanan, skill, dan jam luangmu. Nama, email, dan daftar transaksi tidak ikut dikirim.
-            </p>
-            <div className="two">
-              <button className="btn quiet" onClick={() => setAsking(false)}>
-                Batal
-              </button>
-              <button className="btn primary" onClick={compose}>
-                Setuju, susun
-              </button>
+          <section className="card ai" aria-live="polite">
+            <div className="row">
+              <h3 className="card-title flat">
+                <Sparkles size={16} /> Pendamping AI
+              </h3>
+              {ai && <span className="badge">{reportLine(ai.report)}</span>}
             </div>
-          </>
-        ) : (
-          <>
-            <p>
-              {ai
-                ? ai.note || 'Hipotesis di bawah ditulis ulang oleh AI dari angka rule engine.'
-                : stale
-                  ? 'Datamu berubah sejak analisis terakhir, jadi hipotesis di bawah kembali memakai rule engine.'
-                  : 'AI menulis ulang hipotesis agar lebih personal. Setiap keluarannya diperiksa validator; yang tidak lolos diganti hasil rule engine.'}
-            </p>
-            {ai && ai.report.rejected.length > 0 && (
-              <ul className="ai-rejects">
-                {ai.report.rejected.map((r, i) => (
-                  <li key={i}>
-                    Hipotesis {HYP_LABEL[r.id as keyof typeof HYP_LABEL] ?? r.id} ditolak: {r.reason}.
-                  </li>
-                ))}
-              </ul>
+            {asking ? (
+              <>
+                <p>
+                  Yang dikirim ke penyedia AI: ringkasan angka bulanan, skill, dan jam luangmu. Nama, email, dan daftar transaksi tidak ikut dikirim.
+                </p>
+                <div className="two">
+                  <button className="btn quiet" onClick={() => setAsking(false)}>
+                    Batal
+                  </button>
+                  <button className="btn primary" onClick={compose}>
+                    Setuju, susun
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p>
+                  {ai
+                    ? ai.note || 'Hipotesis di bawah ditulis ulang oleh AI dari angka rule engine.'
+                    : stale
+                      ? 'Datamu berubah sejak analisis terakhir, jadi hipotesis di bawah kembali memakai rule engine.'
+                      : 'AI menulis ulang hipotesis agar lebih personal. Setiap keluarannya diperiksa validator; yang tidak lolos diganti hasil rule engine.'}
+                </p>
+                {ai && ai.report.rejected.length > 0 && (
+                  <ul className="ai-rejects">
+                    {ai.report.rejected.map((r, i) => (
+                      <li key={i}>
+                        Hipotesis {HYP_LABEL[r.id as keyof typeof HYP_LABEL] ?? r.id} ditolak: {r.reason}.
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {error && <p className="field-error">{AI_ERRORS[error]}</p>}
+                <button className="btn quiet block" disabled={busy} onClick={() => (s.profile.aiConsent ? compose() : setAsking(true))}>
+                  {busy ? 'Menyusun…' : ai ? 'Susun ulang' : stale ? 'Perbarui dengan AI' : 'Susun dengan AI'}
+                </button>
+              </>
             )}
-            {error && <p className="field-error">{AI_ERRORS[error]}</p>}
-            <button className="btn quiet block" disabled={busy} onClick={() => (s.profile.aiConsent ? compose() : setAsking(true))}>
-              {busy ? 'Menyusun…' : ai ? 'Susun ulang' : stale ? 'Perbarui dengan AI' : 'Susun dengan AI'}
+          </section>
+        </div>
+
+        <div className="diag-hyps">
+          <div className="sec-head">
+            <h2 className="sec">Hipotesis akar masalah</h2>
+          </div>
+          <p className="sub">Dugaan yang perlu diuji, bukan vonis.</p>
+
+          {shown.map((h) => (
+            <article key={h.id} className="card hyp">
+              <div className="row top">
+                <div>
+                  <span className="kind">{h.source === 'ai' ? 'Disusun AI · lolos validator' : 'Rule engine'}</span>
+                  <h3 className="card-title flat">{h.title}</h3>
+                </div>
+                <span className={'conf c-' + confLabel(h.confidence).toLowerCase()}>{h.confidence}%</span>
+              </div>
+              <div className="conf-line">
+                <Meter value={h.confidence / 100} tone="ink" />
+                <small>Keyakinan {confLabel(h.confidence).toLowerCase()}</small>
+              </div>
+              {h.insight && <p>{h.insight}</p>}
+              <div className="hyp-cols">
+                <div>
+                  <h4>Dasar data</h4>
+                  <ul>
+                    {h.basis.map((b) => (
+                      <li key={b}>{b}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <h4>Belum diketahui</h4>
+                  <ul>
+                    {h.unknowns.map((b) => (
+                      <li key={b}>{b}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </article>
+          ))}
+
+          {!plus && hyps.length > 1 && (
+            <button className="card tap locked" onClick={() => open('plus')}>
+              <div>
+                <b>{hyps.length - 1} hipotesis lain</b>
+                <small>Paket Gratis menampilkan satu. Buka semuanya dengan Ascent Plus.</small>
+              </div>
+              <ChevronRight size={18} />
             </button>
-          </>
-        )}
-      </section>
-
-      {shown.map((h) => (
-        <article key={h.id} className="card hyp">
-          <div className="row top">
-            <div>
-              <span className="kind">{h.source === 'ai' ? 'Disusun AI · lolos validator' : 'Rule engine'}</span>
-              <h3 className="card-title flat">{h.title}</h3>
-            </div>
-            <span className={'conf c-' + confLabel(h.confidence).toLowerCase()}>{h.confidence}%</span>
-          </div>
-          <div className="conf-line">
-            <Meter value={h.confidence / 100} tone="ink" />
-            <small>Keyakinan {confLabel(h.confidence).toLowerCase()}</small>
-          </div>
-          {h.insight && <p>{h.insight}</p>}
-          <div className="hyp-cols">
-            <div>
-              <h4>Dasar data</h4>
-              <ul>
-                {h.basis.map((b) => (
-                  <li key={b}>{b}</li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h4>Belum diketahui</h4>
-              <ul>
-                {h.unknowns.map((b) => (
-                  <li key={b}>{b}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </article>
-      ))}
-
-      {!plus && hyps.length > 1 && (
-        <button className="card tap locked" onClick={() => open('plus')}>
-          <div>
-            <b>{hyps.length - 1} hipotesis lain</b>
-            <small>Paket Gratis menampilkan satu. Buka semuanya dengan Ascent Plus.</small>
-          </div>
-          <ChevronRight size={18} />
-        </button>
-      )}
+          )}
+        </div>
+      </div>
     </div>
   )
 }
