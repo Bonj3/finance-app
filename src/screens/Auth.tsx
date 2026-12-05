@@ -36,9 +36,28 @@ export default function Auth({
   const [googleEnabled, setGoogleEnabled] = useState(false)
 
   useEffect(() => {
-    fetch('/api/auth/config').then((res) => res.json()).then((data: { google?: boolean }) => {
-      setGoogleEnabled(data.google === true)
-    }).catch(() => setGoogleEnabled(false))
+    let active = true
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const loadConfig = async (attempt = 0) => {
+      try {
+        const res = await fetch('/api/auth/config')
+        if (!res.ok) throw new Error('config_unavailable')
+        const data = (await res.json()) as { google?: boolean }
+        if (active) setGoogleEnabled(data.google === true)
+      } catch {
+        if (!active) return
+        if (attempt < 4) {
+          timer = setTimeout(() => void loadConfig(attempt + 1), 800)
+        } else {
+          setGoogleEnabled(false)
+        }
+      }
+    }
+    void loadConfig()
+    return () => {
+      active = false
+      if (timer) clearTimeout(timer)
+    }
   }, [])
 
   useEffect(() => {
@@ -161,14 +180,15 @@ export default function Auth({
             </button>
           </form>
 
-          <div className="auth-or" role="separator">
-            <span>atau</span>
-          </div>
-
           {googleEnabled && (
-            <a className="btn secondary block google-login" href="/api/auth/google/start">
-              <UserRound size={17} aria-hidden="true" /> Masuk dengan Google
-            </a>
+            <>
+              <div className="auth-or" role="separator">
+                <span>atau</span>
+              </div>
+              <a className="btn secondary block google-login" href="/api/auth/google/start">
+                <UserRound size={17} aria-hidden="true" /> Masuk dengan Google
+              </a>
+            </>
           )}
 
           <p className="switch">
