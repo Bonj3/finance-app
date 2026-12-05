@@ -1,5 +1,23 @@
 # Catatan Keputusan
 
+## 2026-12-06 — Sidebar mode terang ikut halaman
+
+- Keputusan: mode terang memakai sidebar `#f7faff` dengan teks `#0b1f4a` / `#3d5278`, item aktif `#e0edff`, dan bar `#2563eb`. Mode gelap tetap rail `#060d18` dengan aksen `#38bdf8`.
+- Alasan: rail navy di samping halaman `#f0f6ff` terlihat seperti mode gelap yang tertinggal. Teks putih di atas bidang sky juga tidak terbaca di latar terang.
+- Alternatif ditolak: mempertahankan navy di kedua mode, atau memakai `#38bdf8` sebagai bar di mode terang (kontrasnya lemah di atas putih).
+
+## 2026-12-06 — Sidebar Oceanic Blue
+
+- Keputusan: sidebar (`.nav.nav-side` saja) memakai dasar `#0a1628` / dark `#060d18`, item aktif `rgba(56,189,248,.12)` dengan bar dan ikon `#38bdf8`. Tombol "Catat transaksi" memakai `#2563eb` (hover `#1d4ed8`), bukan `#3b82f6`.
+- Alasan: putih di atas `#3b82f6` hanya sekitar 3,7:1, di bawah WCAG AA untuk teks 14px. `#2563eb` dengan teks putih sekitar 5,2:1. Lime pada indikator aktif dihapus dari sidebar.
+- Alternatif ditolak: mempertahankan `#3b82f6` persis (gagal kontras) atau mengubah nav ponsel (di luar permintaan).
+
+## 2026-12-06 — Sidebar aplikasi lebih gelap
+
+- Keputusan: sidebar setelah login (lebar ≥768px) memakai tinta `#0c1424`, item aktif `#17263d` dengan garis lime, dan baris akun (inisial + nama + label Profil). Lime hanya pada tombol Catat transaksi. Kurung `@media (hover: hover)` yang tertinggal ditutup agar aturan ini tidak tersangkut di dalam blok hover.
+- Alasan: biru solid `#1d4ed8` terlalu terang. Item menu dan akun terlihat datar karena tidak punya permukaan yang terpisah. Navy `#101a30` sebelumnya kalah oleh latar `--solid` selama kurung media hover belum ditutup.
+- Alternatif ditolak: mengubah token `--solid` global (ikut mengubah hero publik dan nav ponsel) atau membuat item aktif menjadi pil putih cerah.
+
 ## 2026-12-06 — Status `achieved` dan kenaikan target misi utama (U1)
 
 - Keputusan: tambahkan status `'achieved'` dan kolom `achieved_at` secara aditif di `primary_missions` (migrasi `009_primary_mission_achieved.sql`). Saat metrik mencapai target pada pemuatan state normal (`getPrimaryMission`), status menjadi `'achieved'` tanpa membuat misi baru otomatis; misi baru hanya dibuat saat pengguna memilih `Naikkan target` (`POST /api/primary-mission/raise-target`, dengan batas aman dana darurat 6 bulan) atau `Pilih lintasan lain` (`PATCH /api/primary-mission/track`). `evaluatePrimaryMission` saat `reassess` mingguan tetap memfinalkan misi tercapai menjadi `'done'`.

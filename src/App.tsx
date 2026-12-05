@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { BarChart3, House, LogOut, Plus, Stethoscope, Target, User, X } from 'lucide-react'
+import { BarChart3, House, LogOut, Plus, Stethoscope, Target, X } from 'lucide-react'
 import { useIsWideNav } from './breakpoints'
 import {
   AiResult,
@@ -635,11 +635,11 @@ function Session({
         </>
       ) : (
         <div className="shell-layout">
-          <nav className="nav" aria-label="Navigasi utama">
+          <nav className={wideNav ? 'nav nav-side' : 'nav'} aria-label="Navigasi utama">
             {wideNav ? (
               <>
                 <div className="nav-brand">
-                  <Mark size={22} />
+                  <Mark size={30} />
                   <span>Ascent</span>
                 </div>
                 <button className="nav-add" title="Catat transaksi" onClick={() => setSheet('add')}>
@@ -653,13 +653,18 @@ function Session({
                 </div>
                 <div className="nav-footer">
                   <button
-                    className={'nav-btn' + (!isSubscriptionRoute && tab === 'profile' ? ' active' : '')}
+                    className={'nav-account' + (!isSubscriptionRoute && tab === 'profile' ? ' active' : '')}
                     title={s.profile.name || 'Profil'}
                     aria-current={!isSubscriptionRoute && tab === 'profile' ? 'page' : undefined}
                     onClick={() => go('profile')}
                   >
-                    <User size={20} strokeWidth={1.8} />
-                    <span>{s.profile.name || 'Profil'}</span>
+                    <span className="nav-avatar" aria-hidden="true">
+                      {(s.profile.name || 'A').trim().charAt(0).toUpperCase()}
+                    </span>
+                    <span className="nav-account-copy">
+                      <span className="nav-account-name">{s.profile.name || 'Profil'}</span>
+                      <span className="nav-account-meta">Profil</span>
+                    </span>
                   </button>
                   <button className="nav-btn nav-logout" title="Keluar" onClick={() => void onLogout()}>
                     <LogOut size={20} strokeWidth={1.8} />

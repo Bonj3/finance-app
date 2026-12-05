@@ -39,12 +39,17 @@ export function CatIcon({ id, size = 18 }: { id: string; size?: number }) {
   return <I size={size} strokeWidth={1.7} />
 }
 
-/** Tanda Ascent: anak tangga yang naik. */
+/** Tanda Ascent memakai aset public/icon.png. */
 export function Mark({ size = 22 }: { size?: number }) {
+  const height = Math.round(size * 1.3)
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M2.5 20.5h6v-5.5h5.5V9.5h5.5V3.5" stroke="currentColor" strokeWidth="3" />
-    </svg>
+    <img
+      src="/icon.png?v=2"
+      alt=""
+      aria-hidden="true"
+      className="brand-mark"
+      style={{ height, width: 'auto' }}
+    />
   )
 }
 
