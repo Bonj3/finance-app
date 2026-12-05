@@ -1,5 +1,11 @@
 # Catatan Keputusan
 
+## 2026-12-05 — Tidak membuat commit ulang M1+M2
+
+- Keputusan: biarkan commit `4bf773b` (`update`) sebagai commit kumulatif M1+M2; jangan amend atau membuat commit kedua dengan pesan "M1+M2: baseline bulanan dan lintasan misi".
+- Alasan: `git status` bersih; worktree sudah berisi migrasi 006/007 dan kode terkait. Amend dilarang karena commit itu bukan milik sesi ini dan sudah di `origin/main`.
+- Alternatif ditolak: `git commit --amend` atau reset + commit ulang (mengubah history yang sudah di-push).
+
 ## 2026-12-05 — Memulai M2 di atas M1 yang belum di-commit
 
 - Keputusan: pertahankan semua perubahan M1 dan sprint sebelumnya di worktree; jangan membuat commit parsial M1 sebelum M2 selesai. Setelah tes dan build M2 lolos, buat satu commit kumulatif dengan pesan M2 yang diminta.
