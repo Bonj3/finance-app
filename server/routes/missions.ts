@@ -5,7 +5,14 @@ import { currentHypotheses } from '../../src/ai'
 import { computeMetrics, detectBottlenecks, generateWeek, reassess } from '../../src/engine'
 import { loadUserState, mapMissionRow } from './state'
 import { upsertSnapshot } from '../score-snapshots'
-import { ensurePrimaryMission, evaluatePrimaryMission, selectPrimaryMissionTrack, TrackLimitError } from '../primary-missions'
+import {
+  TargetCapError,
+  TrackLimitError,
+  ensurePrimaryMission,
+  evaluatePrimaryMission,
+  raisePrimaryMissionTarget,
+  selectPrimaryMissionTrack,
+} from '../primary-missions'
 import { z } from 'zod'
 import { createWeeklyMissionAction } from '../../src/mission-actions'
 import { metricAfterMissionAction } from '../../src/mission-actions'
@@ -218,6 +225,51 @@ missionsRouter.patch('/primary-mission/track', async (req, res) => {
     console.error('[ascent] PATCH /api/primary-mission/track', err)
     res.status(500).json({ error: 'internal' })
   } finally { client.release() }
+})
+
+missionsRouter.post('/primary-mission/raise-target', async (req, res) => {
+  const userId = req.userId!
+  const client = await getPool().connect()
+  try {
+    await client.query('BEGIN')
+    const state = await loadUserState(client, userId)
+    let primaryMission
+    try {
+      primaryMission = await raisePrimaryMissionTarget(client, userId, state)
+    } catch (err) {
+      if (err instanceof TargetCapError) {
+        await client.query('ROLLBACK')
+        res.status(400).json({ error: 'target_max', message: 'Target aman maksimal sudah tercapai. Pilih lintasan lain.' })
+        return
+      }
+      throw err
+    }
+    if (!primaryMission) {
+      await client.query('ROLLBACK')
+      res.status(404).json({ error: 'not_found' })
+      return
+    }
+    const action = createWeeklyMissionAction(primaryMission, computeMetrics(state), new Date(), state.profile)
+    const pending = await client.query<{ id: string }>(
+      `SELECT id FROM missions WHERE user_id=$1 AND is_current=true AND done=false ORDER BY created_at ASC LIMIT 1 FOR UPDATE`,
+      [userId]
+    )
+    if (pending.rows[0]) {
+      await client.query(
+        `UPDATE missions SET title=$1,detail=$2,kind=$3,action_metric=$4,planned_amount=$5,actual_amount=NULL,primary_mission_id=$6,updated_at=now()
+         WHERE id=$7 AND user_id=$8 AND is_current=true`,
+        [action.title, action.detail, action.kind, action.actionMetric, action.plannedAmount, primaryMission.id, pending.rows[0].id, userId]
+      )
+    }
+    await client.query('COMMIT')
+    res.status(200).json({ primaryMission })
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {})
+    console.error('[ascent] POST /api/primary-mission/raise-target', err)
+    res.status(500).json({ error: 'internal' })
+  } finally {
+    client.release()
+  }
 })
 
 missionsRouter.patch('/missions/:id', async (req, res) => {

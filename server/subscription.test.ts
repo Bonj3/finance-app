@@ -134,7 +134,7 @@ describe.skipIf(!hasDatabaseUrl)('Subscriptions & Plan Enforcement API', () => {
     expect((await agent.patch('/api/primary-mission/track').send({ track: 'naikkan_penghasilan' })).status).toBe(200)
 
     const activeTracks = await getPool().query<{ count: number }>(
-      `SELECT count(*)::int AS count FROM primary_missions WHERE user_id = $1 AND status = 'active'`,
+      `SELECT count(*)::int AS count FROM primary_missions WHERE user_id = $1 AND status IN ('active', 'achieved')`,
       [userId]
     )
     expect(activeTracks.rows[0].count).toBe(3)

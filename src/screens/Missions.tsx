@@ -92,7 +92,15 @@ export default function MissionsScreen() {
       {trackPicker}
 
       <div className="grid-12 missions-grid">
-        <div className="missions-primary span-12">{s.primaryMission && <PrimaryMissionCard mission={s.primaryMission} metrics={m} />}</div>
+        <div className="missions-primary span-12">
+          {s.primaryMission && (
+            <PrimaryMissionCard
+              mission={s.primaryMission}
+              metrics={m}
+              onChooseTrack={() => document.getElementById('mission-track-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            />
+          )}
+        </div>
 
         <div className="missions-list span-8">
           {list.map((x) => {

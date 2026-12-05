@@ -10,6 +10,8 @@ export const MISSION_TRACKS: readonly { id: MissionTrack; title: string; descrip
   { id: 'naikkan_penghasilan', title: 'Naikkan penghasilan', description: 'Uji cara menambah pendapatan lewat skill, kanal, dan waktu yang tersedia.' },
   { id: 'rem_pengeluaran', title: 'Rem pengeluaran', description: 'Batasi kategori non-pokok terbesar dan ukur perubahannya dari catatan.' },
 ]
+export const MAX_EMERGENCY_MONTHS_TARGET = 6
+
 export interface MainMission {
   bottleneckId: BottleneckId
   track: MissionTrack
@@ -22,7 +24,7 @@ export interface MainMission {
   deadlineWeeks?: number
   deadlineDate: string
   progress: number
-  status: 'active' | 'done' | 'replaced'
+  status: 'active' | 'achieved' | 'done' | 'replaced'
 }
 
 const dateAfter = (now: Date, months: number, weeks = 0) => {
@@ -122,6 +124,95 @@ export function isMissionComplete(mission: MainMission, currentValue: number): b
 
 export function isPrimaryMissionReached(mission: Pick<MainMission, 'startValue' | 'targetValue'>, currentValue: number): boolean {
   return mission.startValue <= mission.targetValue ? currentValue >= mission.targetValue : currentValue <= mission.targetValue
+}
+
+export function canRaiseMissionTarget(mission: Pick<MainMission, 'track' | 'targetValue'>, currentValue: number): boolean {
+  if (mission.track === 'dana_darurat') {
+    return mission.targetValue < MAX_EMERGENCY_MONTHS_TARGET && currentValue < MAX_EMERGENCY_MONTHS_TARGET
+  }
+  if (mission.track === 'rem_pengeluaran') {
+    return Math.min(mission.targetValue, currentValue) > 0
+  }
+  return true
+}
+
+export function nextRaisedTarget(
+  mission: Pick<MainMission, 'track' | 'targetValue'>,
+  currentValue: number,
+  metrics: Metrics
+): { targetValue: number; objective: string; deadlineMonths: number; deadlineWeeks?: number } | null {
+  if (!canRaiseMissionTarget(mission, currentValue)) return null
+  if (mission.track === 'dana_darurat') {
+    const targetValue = Math.min(
+      MAX_EMERGENCY_MONTHS_TARGET,
+      Math.max(Math.round(mission.targetValue) + 1, Math.floor(currentValue) + 1)
+    )
+    const missing = Math.max(0, targetValue * metrics.essential - metrics.assets)
+    const months = metrics.maxSurplus > 0 ? Math.max(1, Math.min(6, Math.ceil(missing / metrics.maxSurplus))) : 6
+    return {
+      targetValue,
+      objective: `Naikkan dana darurat hingga ${targetValue} bulan kebutuhan pokok`,
+      deadlineMonths: months,
+    }
+  }
+  if (mission.track === 'naikkan_penghasilan') {
+    const base = Math.max(mission.targetValue, currentValue, metrics.income)
+    const step = Math.max(50_000, Math.ceil((base * 0.1) / 5_000) * 5_000)
+    const targetValue = base + step
+    return {
+      targetValue,
+      objective: `Naikkan pendapatan bulanan menjadi ${rp(targetValue)}`,
+      deadlineMonths: 0,
+      deadlineWeeks: 4,
+    }
+  }
+  const base = Math.min(mission.targetValue, currentValue)
+  const targetValue = Math.max(0, Math.round((base - 0.05) * 100) / 100)
+  if (targetValue >= base) return null
+  return {
+    targetValue,
+    objective: `Turunkan porsi pengeluaran non-pokok ke ${pct(targetValue)}`,
+    deadlineMonths: 2,
+  }
+}
+
+export function createRaisedMainMission(
+  mission: Pick<MainMission, 'bottleneckId' | 'track' | 'metricKey' | 'targetValue'>,
+  currentValue: number,
+  metrics: Metrics,
+  now = new Date()
+): MainMission | null {
+  const raised = nextRaisedTarget(mission, currentValue, metrics)
+  if (!raised) return null
+  return {
+    bottleneckId: mission.bottleneckId,
+    track: mission.track,
+    objective: raised.objective,
+    metricKey: mission.metricKey,
+    startValue: currentValue,
+    currentValue,
+    targetValue: raised.targetValue,
+    deadlineMonths: raised.deadlineMonths,
+    deadlineWeeks: raised.deadlineWeeks,
+    deadlineDate: dateAfter(now, raised.deadlineMonths, raised.deadlineWeeks),
+    progress: progressToward(currentValue, currentValue, raised.targetValue),
+    status: 'active',
+  }
+}
+
+export function formatMissionExceeded(metric: MissionMetric, current: number, target: number): string {
+  const diff = metric === 'non_essential_share' || metric === 'debt_ratio' ? Math.max(0, target - current) : Math.max(0, current - target)
+  if (diff <= 0.0001) return `Target ${formatMissionValue(metric, target)} tercapai`
+  if (metric === 'emergency_months') {
+    return `Sudah melampaui target ${diff.toLocaleString('id-ID', { maximumFractionDigits: 1 })} bulan`
+  }
+  if (metric === 'monthly_income' || metric === 'cashflow') {
+    return `Sudah melampaui target ${rp(diff)}`
+  }
+  if (metric === 'non_essential_share' || metric === 'debt_ratio' || metric === 'savings_rate') {
+    return `Sudah melampaui target ${Math.round(diff * 100)} poin persentase`
+  }
+  return `Sudah melampaui target ${Math.round(diff).toLocaleString('id-ID')} eksperimen`
 }
 
 export function nextMissionStatus(mission: Pick<MainMission, 'bottleneckId' | 'startValue' | 'targetValue'>, currentValue: number, nextBottleneckId?: BottleneckId): 'active' | 'done' | 'replaced' {

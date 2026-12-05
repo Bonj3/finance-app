@@ -361,4 +361,41 @@ describe.skipIf(!hasDatabaseUrl)('State, Profile, Transactions & Missions API', 
     const stateB = await userB.agent.get('/api/state')
     expect(stateB.body.week.missions.find((m: { id: string }) => m.id === missionBId).done).toBe(false)
   })
+
+  it('menandai primary mission achieved saat target tercapai dan menaikkan target lewat POST /api/primary-mission/raise-target', async () => {
+    const { agent, userId } = await registerAgent('Misi Tercapai', 'achieved')
+    await agent.put('/api/profile').send({
+      onboarded: true,
+      profile: { skillDemand: 'mid', estIncome: 4_000_000, estEssential: 2_000_000, assets: 1_000_000 },
+    })
+
+    // Naikkan tabungan hingga 2,5 bulan kebutuhan pokok (>= target 2 bulan) tanpa reassess mingguan.
+    await agent.put('/api/profile').send({
+      profile: { assets: 5_000_000 },
+    })
+
+    const stateRes = await agent.get('/api/state')
+    expect(stateRes.status).toBe(200)
+    expect(stateRes.body.primaryMission.status).toBe('achieved')
+    expect(stateRes.body.primaryMission.achievedAt).toBeTruthy()
+
+    const dbRow = await getPool().query<{ status: string; achieved_at: Date | null }>(
+      `SELECT status, achieved_at FROM primary_missions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [userId]
+    )
+    expect(dbRow.rows[0].status).toBe('achieved')
+    expect(dbRow.rows[0].achieved_at).not.toBeNull()
+
+    // Naikkan target membuat misi baru 3 bulan dan menandai misi lama done.
+    const raised = await agent.post('/api/primary-mission/raise-target')
+    expect(raised.status).toBe(200)
+    expect(raised.body.primaryMission.status).toBe('active')
+    expect(raised.body.primaryMission.targetValue).toBe(3)
+
+    // Jika sudah >= 6 bulan, raise-target menolak di batas aman 6 bulan.
+    await agent.put('/api/profile').send({ profile: { assets: 14_000_000 } })
+    const capped = await agent.post('/api/primary-mission/raise-target')
+    expect(capped.status).toBe(400)
+    expect(capped.body.error).toBe('target_max')
+  })
 })

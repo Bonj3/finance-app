@@ -58,7 +58,8 @@ export interface PrimaryMission {
   targetValue: number
   deadline: string
   progress: number
-  status: 'active' | 'done' | 'replaced'
+  status: 'active' | 'achieved' | 'done' | 'replaced'
+  achievedAt?: string | null
 }
 
 /** Hasil analisis AI terakhir yang sudah melewati validator. `sig` menandai data yang dipakai saat itu. */

@@ -18,7 +18,9 @@ Sprint X menggunakan provider xAI: `.env.local` berisi `XAI_API_KEY` dan `GROK_M
 
 ## Status sprint
 
-0, 1, 1B, 2, 3, R, T, L1, L2, 4, 5, 6, M1, M2, P1a, P1b selesai.
+0, 1, 1B, 2, 3, R, T, L1, L2, 4, 5, 6, M1, M2, P1a, P1b, U1 selesai.
+
+U1: tata letak dua kolom Beranda seimbang (`.home-left-col`/`.home-right-col` + urutan mobile 1..9), kartu Hambatan utama diperkaya (dimensi terkait + skor + arti + tombol Lihat diagnosis + copy khusus `healthy` saat misi tercapai), perbaikan `.data-basis-badge` agar tidak meregang, serta status misi `achieved` (`009_primary_mission_achieved.sql`, lencana `Tercapai`, `Naikkan target` batas aman 6 bulan, `Pilih lintasan lain`). Pemeriksaan visual manual 375/768/1280/1920 belum dikonfirmasi di browser host.
 
 P1b: halaman publik `/harga` (3 paket, tabel perbandingan, FAQ singkat, label `Segera hadir`), halaman `/app/langganan` (butuh login, checkout mode uji & pembatalan), tautan & riwayat di Profil, paywall ke `/app/langganan`, serta penghapusan `PlusSheet`. Pemeriksaan visual manual 375/768/1280/1920 belum dikonfirmasi di browser host.
 

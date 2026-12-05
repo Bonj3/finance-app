@@ -1,5 +1,18 @@
 # Catatan Keputusan
 
+## 2026-12-06 — Status `achieved` dan kenaikan target misi utama (U1)
+
+- Keputusan: tambahkan status `'achieved'` dan kolom `achieved_at` secara aditif di `primary_missions` (migrasi `009_primary_mission_achieved.sql`). Saat metrik mencapai target pada pemuatan state normal (`getPrimaryMission`), status menjadi `'achieved'` tanpa membuat misi baru otomatis; misi baru hanya dibuat saat pengguna memilih `Naikkan target` (`POST /api/primary-mission/raise-target`, dengan batas aman dana darurat 6 bulan) atau `Pilih lintasan lain` (`PATCH /api/primary-mission/track`). `evaluatePrimaryMission` saat `reassess` mingguan tetap memfinalkan misi tercapai menjadi `'done'`.
+- Alasan: memisahkan momen pencapaian (`achieved`) dari pilihan tindak lanjut menjaga pengguna sadar bahwa target sudah tercapai, sekaligus tetap kompatibel dengan alur `reassess` mingguan yang mengarsipkan misi sebagai `'done'`.
+- Alternatif ditolak: langsung membuat misi baru di belakang layar saat target tercapai (membuat angka progres langsung turun tanpa konfirmasi pengguna), atau mengizinkan target dana darurat naik melebihi 6 bulan.
+
+## 2026-12-06 — Tata letak dua kolom Beranda & urutan mobile (U1)
+
+- Keputusan: pisahkan `.home-left-col` (`span-7`: skor, misi utama, 6 dimensi) dan `.home-right-col` (`span-5`: hambatan utama, misi minggu ini, arus kas bulanan) serta `.home-bottom-side` (`span-4`: bulan ini, batas belanja) dengan `grid-template-rows: auto; align-self: start;` pada layar `>= 1100px`, sementara pada `< 1100px` ketiga pembungkus memakai `display: contents` dengan CSS `order: 1..9` agar urutan mobile tepat: skor, hambatan, misi utama, dimensi, misi minggu ini, arus kas, bulan ini, catatan terakhir, batas belanja.
+- Alasan: `align-items: stretch` dan `height: 100%` sebelumnya memaksa kartu Hambatan utama meregang setinggi kolom kiri; menumpuk kartu kanan dalam grid terpisah menyeimbangkan tinggi kolom sekaligus mempertahankan urutan baca mobile yang diinginkan.
+- Alternatif ditolak: memindahkan elemen secara terpisah di DOM saja (tidak bisa membuat kolom kanan menumpuk rapat di desktop sambil menyisipkan Hambatan di antara Skor dan Misi utama di mobile).
+- Pemeriksaan responsif 375/768/1280/1920 px: aturan CSS tata letak, `.data-basis-badge`, dan urutan mobile sudah diverifikasi lewat `src/home.test.tsx` dan build produksi; verifikasi visual langsung di browser host tetap menunggu Chrome dengan `DevToolsActivePort` aktif.
+
 ## 2026-12-05 — Pemeriksaan visual & alur P1b
 
 - Keputusan: jangan mengklaim pemeriksaan visual browser di 375, 768, 1280, dan 1920 px sudah lolos karena subagent `browser` gagal terhubung ke Chrome (`DevToolsActivePort` tidak aktif di profil host). Simpan daftar uji manual untuk verifikasi pengguna di browser host, sementara verifikasi render SSR, proteksi route, dan checkout end-to-end dijalankan lewat `src/pricing.test.tsx` dan `server/subscription.test.ts`.

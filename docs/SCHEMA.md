@@ -90,8 +90,9 @@ Dokumen ini menjadi rujukan pemetaan antara tabel database Postgres (migrasi `00
 | `start_value` | `numeric` | Nilai metrik saat mission dimulai |
 | `target_value` | `numeric` | Target metrik yang ingin dicapai |
 | `deadline` | `date` | Batas tanggal target (`YYYY-MM-DD`) |
-| `status` | `text` (`active\|done\|replaced`) | Partial unique index pada `(user_id, track) WHERE status = 'active'` (`idx_primary_missions_active_track`) |
-| `completed_at` | `timestamptz \| null` | Waktu target tercapai |
+| `status` | `text` (`active\|achieved\|done\|replaced`) | Partial unique index pada `(user_id, track) WHERE status = 'active'` (`idx_primary_missions_active_track`) |
+| `achieved_at` | `timestamptz \| null` | Waktu target misi tercapai sebelum pengguna menaikkan target atau pindah lintasan (migrasi `009_primary_mission_achieved.sql`) |
+| `completed_at` | `timestamptz \| null` | Waktu target selesai / diganti |
 
 Pemetaan rekomendasi lintasan: `emergency`/`debt`/`healthy` → `dana_darurat`, `income_ceiling` → `naikkan_penghasilan`, serta `leak`/`negative_cashflow` → `rem_pengeluaran`. Pilihan lintasan tersimpan di `primary_missions.track`. Koreksi metrik mentah lama tidak dipakai; progres dibaca ulang dari metrik dan baseline terbaru.
 
