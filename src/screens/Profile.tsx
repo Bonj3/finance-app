@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ChevronRight, LogOut } from 'lucide-react'
-import { Profile, useStore } from '../lib'
+import { Profile, formatIdDate, rp, useStore } from '../lib'
 import { DEMO_EMAILS } from '../auth'
 import { Field, MoneyInput } from '../ui'
 import { DEMAND } from './Onboarding'
@@ -15,7 +15,7 @@ const THEMES: { id: Theme; label: string }[] = [
 ]
 
 export default function ProfileScreen() {
-  const { s, saveProfile, resetDemo, open, go, email, logout } = useStore()
+  const { s, saveProfile, resetDemo, go, email, logout } = useStore()
   const [busy, setBusy] = useState(false)
   const [theme, setThemeState] = useState(getTheme)
   const p = s.profile
@@ -94,9 +94,34 @@ export default function ProfileScreen() {
                     : 'Pencatatan, metrik dasar, 1 diagnosis penuh/bulan, 1 lintasan.'}
               </small>
             </div>
-            <button className="btn secondary" onClick={() => open('plus')}>
+            <Link className="btn secondary" to="/app/langganan">
               {isPaidPlan(p.plan) ? 'Kelola paket' : 'Lihat paket'}
-            </button>
+            </Link>
+          </div>
+
+          <div className="card form" aria-label="Riwayat langganan">
+            <h2 className="card-title flat">Riwayat langganan</h2>
+            {!s.subscriptions?.length ? (
+              <p className="fine left">Belum ada riwayat langganan uji.</p>
+            ) : (
+              <dl className="list metrics sub-history-list">
+                {s.subscriptions.map((sub) => (
+                  <div key={sub.id}>
+                    <dt>
+                      Ascent {PLAN_LABEL[sub.plan]} · <span className="badge">{sub.mode === 'test' ? 'uji' : sub.mode}</span>
+                      <small>
+                        Mulai {formatIdDate(sub.startedAt.slice(0, 10))}
+                        {sub.cancelledAt ? ` · Batal ${formatIdDate(sub.cancelledAt.slice(0, 10))}` : ''}
+                      </small>
+                    </dt>
+                    <dd className="num">
+                      {rp(sub.priceIdr)}
+                      <small>{sub.status === 'active' ? 'Aktif' : 'Dibatalkan'}</small>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </div>
 
           <h2 className="sec">Tampilan</h2>

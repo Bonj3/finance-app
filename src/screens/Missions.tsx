@@ -47,7 +47,7 @@ export default function MissionsScreen() {
       <span>{track.description}</span>
       {track.id === 'dana_darurat' && s.primaryMission?.bottleneckId === 'debt' && <small>Catatan: lintasan ini membangun tabungan; rasio cicilan tetap dipantau terpisah.</small>}
     </button>)}</div>
-    {trackLimitHit && <PaywallCard title={`Batas ${limits.tracks} lintasan aktif tercapai`} detail="Paket Gratis mendukung 1 lintasan aktif. Paket Plus dan Pro mendukung hingga 3 lintasan aktif." onSeePlans={() => open('plus')} />}
+    {trackLimitHit && <PaywallCard title={`Batas ${limits.tracks} lintasan aktif tercapai`} detail="Paket Gratis mendukung 1 lintasan aktif. Paket Plus dan Pro mendukung hingga 3 lintasan aktif." feature="tracks" />}
     {trackError && <p className="field-error" role="alert">{trackError}</p>}
   </section> : null
 
@@ -61,7 +61,7 @@ export default function MissionsScreen() {
         <PaywallCard
           title="Misi mingguan tersedia di Plus dan Pro"
           detail="Maksimal tiga aksi kecil tiap minggu untuk menguji hipotesis, lalu diagnosis diperbarui dari hasilnya."
-          onSeePlans={() => open('plus')}
+          feature="weekly_missions"
         />
       </div>
     )

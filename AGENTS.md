@@ -18,7 +18,9 @@ Sprint X menggunakan provider xAI: `.env.local` berisi `XAI_API_KEY` dan `GROK_M
 
 ## Status sprint
 
-0, 1, 1B, 2, 3, R, T, L1, L2, 4, 5, 6, M1, M2, P1a selesai. Berikutnya: P1b.
+0, 1, 1B, 2, 3, R, T, L1, L2, 4, 5, 6, M1, M2, P1a, P1b selesai.
+
+P1b: halaman publik `/harga` (3 paket, tabel perbandingan, FAQ singkat, label `Segera hadir`), halaman `/app/langganan` (butuh login, checkout mode uji & pembatalan), tautan & riwayat di Profil, paywall ke `/app/langganan`, serta penghapusan `PlusSheet`. Pemeriksaan visual manual 375/768/1280/1920 belum dikonfirmasi di browser host.
 
 P1a: fondasi paket (`free`|`plus`|`pro`), tabel `subscriptions` (migrasi 008), penegakan server, kuota diagnosis, event, dan dua akun contoh.
 

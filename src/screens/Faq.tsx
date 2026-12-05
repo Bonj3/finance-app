@@ -5,8 +5,8 @@ import { usePageMeta } from '../meta'
 
 const FAQS = [
   {
-    q: 'Apakah Ascent benar-benar gratis?',
-    a: 'Ya. Pencatatan transaksi, perhitungan metrik, deteksi hambatan utama, dan satu hipotesis teratas tersedia gratis. Di versi uji saat ini, Ascent Plus juga disimulasikan tanpa biaya untuk mencoba semua hipotesis dan misi mingguan.',
+    q: 'Apakah Ascent gratis atau berbayar?',
+    a: 'Paket Gratis mencakup pencatatan transaksi, metrik dasar, 1 diagnosis penuh per bulan, 1 lintasan misi aktif, dan 1 dugaan penyebab teratas. Paket Plus (Rp 25.000/bulan) dan Pro (Rp 59.000/bulan) berjalan dalam Mode uji — tanpa transaksi nyata; detail lengkap ada di halaman Harga.',
   },
   {
     q: 'Apakah Ascent terhubung langsung ke rekening bank atau e-wallet saya?',
@@ -117,6 +117,9 @@ export default function Faq() {
               </Link>
               <Link className="btn secondary" to="/keamanan">
                 Lihat keamanan
+              </Link>
+              <Link className="btn secondary" to="/harga">
+                Lihat harga paket
               </Link>
               <Link className="btn primary" to="/daftar">
                 Mulai gratis

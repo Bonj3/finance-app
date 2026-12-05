@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
 import { requireAuth } from '../auth'
 import { getPool } from '../db/pool'
-import { emptyState, type AiResult, type HypId, type Mission, type Profile, type State, type Tx, type Week } from '../../src/lib'
+import { emptyState, type AiResult, type HypId, type Mission, type Profile, type State, type SubscriptionRecord, type Tx, type Week } from '../../src/lib'
 import { demoState } from '../../src/seed'
 import { getPrimaryMission } from '../primary-missions'
 import { countDiagnosisRuns, hitPaywall } from '../events'
@@ -165,11 +165,28 @@ export async function loadUserState(db: Queryable, userId: string): Promise<Stat
     )
   const qScores = () => db.query<any>(`SELECT id, to_char(snap_date, 'YYYY-MM-DD') snap_date, score, bottleneck_id, income, expense, cashflow, net_worth, emergency_months, basis, basis_months, breakdown, recorded_at FROM score_snapshots WHERE user_id = $1 ORDER BY snap_date ASC`, [userId])
   const qUserCreated = () => db.query<UserCreatedRow>('SELECT created_at FROM users WHERE id = $1', [userId])
+  const qSubs = () =>
+    db.query<{
+      id: string
+      plan: 'plus' | 'pro'
+      status: 'active' | 'cancelled'
+      price_idr: number
+      mode: string
+      started_at: Date | string
+      renews_at: Date | string | null
+      cancelled_at: Date | string | null
+    }>(
+      `SELECT id, plan, status, price_idr, mode, started_at, renews_at, cancelled_at
+       FROM subscriptions
+       WHERE user_id = $1
+       ORDER BY started_at DESC`,
+      [userId]
+    )
 
   const isPool = 'totalCount' in db
-  const [profRes, txRes, missionRes, aiRes, scoreRes, userRes] = isPool
-    ? await Promise.all([qProf(), qTx(), qMission(), qAi(), qScores(), qUserCreated()])
-    : [await qProf(), await qTx(), await qMission(), await qAi(), await qScores(), await qUserCreated()]
+  const [profRes, txRes, missionRes, aiRes, scoreRes, userRes, subRes] = isPool
+    ? await Promise.all([qProf(), qTx(), qMission(), qAi(), qScores(), qUserCreated(), qSubs()])
+    : [await qProf(), await qTx(), await qMission(), await qAi(), await qScores(), await qUserCreated(), await qSubs()]
 
   const { onboarded, profile, evidence } = mapProfileRow(profRes.rows[0])
   const txs = txRes.rows.map(mapTxRow)
@@ -196,9 +213,20 @@ export async function loadUserState(db: Queryable, userId: string): Promise<Stat
   const scores = scoreRes.rows.map((r: any) => ({ id: r.id, snapDate: r.snap_date, score: Number(r.score), bottleneckId: r.bottleneck_id, income: Number(r.income), expense: Number(r.expense), cashflow: Number(r.cashflow), netWorth: Number(r.net_worth), emergencyMonths: Number(r.emergency_months), basis: Number(r.basis) as 0 | 1 | 2 | 3, basisMonths: Number(r.basis_months), breakdown: typeof r.breakdown === 'string' ? JSON.parse(r.breakdown) : r.breakdown, recordedAt: r.recorded_at instanceof Date ? r.recorded_at.toISOString() : String(r.recorded_at) }))
   const primaryMission = await getPrimaryMission(db, userId, { onboarded, profile, txs, week, history, evidence, ai, scores })
   const diagnosisUsed = await countDiagnosisRuns(db, userId)
+  const toIso = (d: Date | string | null) => (!d ? null : d instanceof Date ? d.toISOString() : new Date(d).toISOString())
+  const subscriptions: SubscriptionRecord[] = subRes.rows.map((r) => ({
+    id: r.id,
+    plan: r.plan,
+    status: r.status,
+    priceIdr: Number(r.price_idr),
+    mode: r.mode,
+    startedAt: toIso(r.started_at)!,
+    renewsAt: toIso(r.renews_at),
+    cancelledAt: toIso(r.cancelled_at),
+  }))
   const createdAt = userRes.rows[0]?.created_at
   const accountCreatedAt = createdAt instanceof Date ? createdAt.toISOString() : createdAt ? new Date(createdAt).toISOString() : null
-  return { onboarded, accountCreatedAt, profile, txs, week, history, evidence, ai, scores, primaryMission, diagnosisUsed }
+  return { onboarded, accountCreatedAt, profile, txs, week, history, evidence, ai, scores, primaryMission, diagnosisUsed, subscriptions }
 }
 
 const SaveAiSchema = z.object({

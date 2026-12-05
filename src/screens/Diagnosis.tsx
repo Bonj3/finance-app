@@ -131,7 +131,7 @@ export default function DiagnosisScreen() {
         <PaywallCard
           title="Kuota diagnosis penuh bulan ini tercapai"
           detail={quotaText}
-          onSeePlans={() => open('plus')}
+          feature="diagnosis"
         />
       )}
 
@@ -174,7 +174,7 @@ export default function DiagnosisScreen() {
               <PaywallCard
                 title="Pendamping AI tersedia di Plus dan Pro"
                 detail={quotaText}
-                onSeePlans={() => open('plus')}
+                feature="ai"
               />
             ) : asking ? (
               <>
@@ -270,7 +270,7 @@ export default function DiagnosisScreen() {
             <PaywallCard
               title={`${hyps.length - 1} dugaan lain`}
               detail={`Paket Gratis menampilkan satu. ${quotaText}`}
-              onSeePlans={() => open('plus')}
+              feature="ai"
             />
           )}
         </div>

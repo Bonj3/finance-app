@@ -71,6 +71,17 @@ export interface AiResult {
   report: Report
 }
 
+export interface SubscriptionRecord {
+  id: string
+  plan: 'plus' | 'pro'
+  status: 'active' | 'cancelled'
+  priceIdr: number
+  mode: string
+  startedAt: string
+  renewsAt: string | null
+  cancelledAt: string | null
+}
+
 export interface State {
   onboarded: boolean
   accountCreatedAt?: string | null
@@ -83,6 +94,7 @@ export interface State {
   scores?: ScoreSnapshot[]
   primaryMission?: PrimaryMission | null
   diagnosisUsed?: number
+  subscriptions?: SubscriptionRecord[]
 }
 
 export const emptyState: State = {
@@ -197,6 +209,6 @@ export interface Store {
   resetDemo: () => Promise<void>
 }
 export type Tab = 'home' | 'stats' | 'diagnosis' | 'missions' | 'profile' | 'privacy'
-export type SheetName = 'add' | 'budget' | 'txs' | 'plus' | null
+export type SheetName = 'add' | 'budget' | 'txs' | null
 export const StoreCtx = createContext<Store>(null as unknown as Store)
 export const useStore = () => useContext(StoreCtx)

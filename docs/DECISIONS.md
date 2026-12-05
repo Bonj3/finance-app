@@ -1,5 +1,14 @@
 # Catatan Keputusan
 
+## 2026-12-05 — Pemeriksaan visual & alur P1b
+
+- Keputusan: jangan mengklaim pemeriksaan visual browser di 375, 768, 1280, dan 1920 px sudah lolos karena subagent `browser` gagal terhubung ke Chrome (`DevToolsActivePort` tidak aktif di profil host). Simpan daftar uji manual untuk verifikasi pengguna di browser host, sementara verifikasi render SSR, proteksi route, dan checkout end-to-end dijalankan lewat `src/pricing.test.tsx` dan `server/subscription.test.ts`.
+- Daftar cek manual P1b di browser (`http://localhost:5173`):
+  - `375 px`: `/harga` (3 kartu menumpuk 1 kolom, tabel perbandingan scroll horizontal rapi di `.pub-table-wrap`, tanpa overflow angka) dan `/app/langganan` (kartu status + pilih paket + ringkasan + riwayat menumpuk rapi).
+  - `768 px`: `/harga` (3 kolom kartu paket `.pub-pricing-grid`, tautan `Harga` tampil di navbar & footer) dan `/app/langganan` (2 kolom pilihan paket, nav rail 72 px).
+  - `1280 px` & `1920 px`: `/harga`, `/app/langganan`, dan tab Profil (tautan ke `/app/langganan` + riwayat tanggal Indonesia + label `uji`), kontras badge `"Mode uji — tanpa transaksi nyata"` dan `"Segera hadir"`, serta fokus keyboard.
+- Alternatif ditolak: melaporkan pemeriksaan CSS sebagai verifikasi visual browser yang sudah lolos.
+
 ## 2026-12-05 — Pembatalan langganan kembali ke Gratis langsung (P1a)
 
 - Keputusan: `DELETE /api/subscription` langsung membatalkan langganan aktif (`status = 'cancelled'`, `cancelled_at = now()`) dan menurunkan `profiles.plan` ke `'free'` dalam satu transaksi, tanpa menunggu akhir periode `renews_at`.

@@ -1053,3 +1053,28 @@ h2.sec:not(.sec-head .sec) { margin-top: 12px; }
   .mission-savings-field { grid-template-columns: minmax(0, 1fr); }
   .mission-savings-field .btn { justify-self: start; }
 }
+
+
+/* ---------- Halaman Harga & Langganan (Sprint P1b) ---------- */
+.pub-pricing-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.pub-plan-card { border: 1px solid var(--rule); display: flex; flex-direction: column; gap: 16px; min-width: 0; overflow-wrap: anywhere; }
+.pub-plan-card.is-featured { border-color: var(--fill); box-shadow: 0 18px 40px -26px var(--shadow-soft); }
+.pub-plan-head { display: flex; flex-direction: column; gap: 8px; }
+.pub-plan-head h2 { font-family: var(--display); font-size: 22px; line-height: 1.2; }
+.pub-plan-price { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.pub-plan-price b { font-family: var(--display); font-size: clamp(24px, 3.2vw, 32px); line-height: 1.15; letter-spacing: -.02em; }
+.pub-plan-price span { color: var(--muted); font-size: 14px; }
+.pub-plan-cta { margin-top: auto; padding-top: 4px; }
+.pub-soon-badge { margin-left: 4px; background: var(--tint-info); color: var(--tint-info-ink); }
+.pub-pricing-note { margin-top: 16px; }
+.pub-table td, .pub-table th { overflow-wrap: anywhere; }
+.sub-grid { align-items: start; }
+.sub-plan-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.sub-checkout-summary { display: grid; gap: 10px; padding: 14px; border-radius: var(--r-in); background: var(--ground); border: 1px solid var(--rule); }
+.sub-history-list > div { min-width: 0; overflow-wrap: anywhere; }
+.sub-history-list dd { text-align: right; }
+.sub-history-list dd small { display: block; color: var(--muted); font-weight: 500; }
+@media (min-width: 768px) {
+  .pub-pricing-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sub-plan-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

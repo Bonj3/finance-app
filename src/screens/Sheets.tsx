@@ -1,22 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Check } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { EXPENSE_CATS, INCOME_CATS, TxType, monthLabel, monthKey, rp, useStore, ymd } from '../lib'
 import { computeMetrics, groupByMonth } from '../engine'
 import { CatIcon, Field, MoneyInput, Sheet, TxRow } from '../ui'
-import { MENTOR_STATUS_LABEL, PLAN_LABEL, PLAN_LIMITS, PLAN_PRICE_IDR, diagnosisQuotaLabel, isPaidPlan, type PaidPlanId, type PlanId } from '../plans'
 
 type P = { onClose: () => void }
-
-type SubscriptionView = {
-  plan: PlanId
-  quotas: {
-    diagnosisUsed: number
-    diagnosisLimit: number | null
-    diagnosisLabel: string
-    tracksActive: number
-    tracksLimit: number
-  }
-}
 
 export function AddTxSheet({ onClose }: P) {
   const { s, addTx } = useStore()
@@ -134,125 +121,6 @@ export function TxListSheet({ onClose }: P) {
           </div>
         </section>
       ))}
-    </Sheet>
-  )
-}
-
-export function PlusSheet({ onClose }: P) {
-  const { s, reloadState } = useStore()
-  const [sub, setSub] = useState<SubscriptionView | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-
-  const loadSub = async () => {
-    try {
-      const res = await fetch('/api/subscription', { credentials: 'include' })
-      if (!res.ok) return
-      const body = (await res.json()) as SubscriptionView
-      setSub(body)
-    } catch {
-      // Abaikan jika gagal memuat ringkasan tambahan; pakai state lokal.
-    }
-  }
-
-  useEffect(() => {
-    void loadSub()
-  }, [])
-
-  const currentPlan = sub?.plan ?? s.profile.plan
-  const limits = PLAN_LIMITS[currentPlan]
-  const quotaText = sub?.quotas.diagnosisLabel ?? diagnosisQuotaLabel(s.diagnosisUsed ?? 0, limits.diagnosisPerMonth)
-
-  const activate = async (plan: PaidPlanId) => {
-    setBusy(true)
-    setErr('')
-    try {
-      const res = await fetch('/api/subscription', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan }),
-      })
-      if (!res.ok) throw new Error('failed')
-      await reloadState()
-      onClose()
-    } catch {
-      setErr('Gagal memperbarui langganan uji. Coba lagi.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const cancel = async () => {
-    setBusy(true)
-    setErr('')
-    try {
-      const res = await fetch('/api/subscription', { method: 'DELETE', credentials: 'include' })
-      if (!res.ok) throw new Error('failed')
-      await reloadState()
-      onClose()
-    } catch {
-      setErr('Gagal membatalkan langganan. Coba lagi.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const plans: { id: PaidPlanId; perks: string[] }[] = [
-    {
-      id: 'plus',
-      perks: [
-        'Diagnosis penuh tidak terbatas',
-        'Semua hipotesis akar masalah & Pendamping AI',
-        `Hingga ${PLAN_LIMITS.plus.tracks} lintasan misi aktif`,
-        'Misi mingguan dan reassessment mingguan',
-      ],
-    },
-    {
-      id: 'pro',
-      perks: [
-        'Semua fitur Ascent Plus',
-        'Laporan bulanan & simulasi "bagaimana jika"',
-        `Sesi mentor (${MENTOR_STATUS_LABEL})`,
-      ],
-    },
-  ]
-
-  return (
-    <Sheet title={`Paket Ascent (${PLAN_LABEL[currentPlan]})`} onClose={onClose}>
-      <p className="hint-box">
-        Status saat ini: <b>Ascent {PLAN_LABEL[currentPlan]}</b> · {quotaText}
-        {sub ? ` · ${sub.quotas.tracksActive} dari ${sub.quotas.tracksLimit} lintasan aktif` : ''}.
-      </p>
-      {plans.map((p) => (
-        <section key={p.id} className="card form">
-          <div className="price">
-            <b>Ascent {PLAN_LABEL[p.id]}</b> — <b className="num">{rp(PLAN_PRICE_IDR[p.id])}</b> <span>/bulan</span>
-          </div>
-          <ul className="perks">
-            {p.perks.map((x) => (
-              <li key={x}>
-                <Check size={16} strokeWidth={2.6} /> {x}
-              </li>
-            ))}
-          </ul>
-          <button
-            type="button"
-            className={currentPlan === p.id ? 'btn secondary block' : 'btn primary block'}
-            disabled={busy || currentPlan === p.id}
-            onClick={() => void activate(p.id)}
-          >
-            {currentPlan === p.id ? `Paket ${PLAN_LABEL[p.id]} aktif` : `Aktifkan ${PLAN_LABEL[p.id]} (mode uji)`}
-          </button>
-        </section>
-      ))}
-      <p className="hint-box">Harga merupakan asumsi uji di localhost. Tidak ada pembayaran nyata.</p>
-      {err && <p className="field-error" role="alert">{err}</p>}
-      {isPaidPlan(currentPlan) && (
-        <button type="button" className="btn secondary block" disabled={busy} onClick={() => void cancel()}>
-          Batalkan langganan (kembali ke Gratis)
-        </button>
-      )}
     </Sheet>
   )
 }

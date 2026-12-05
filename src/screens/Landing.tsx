@@ -157,6 +157,9 @@ export default function Landing() {
               <Link className="pub-ghost" to="/cara-kerja">
                 Lihat cara kerja
               </Link>
+              <Link className="pub-ghost" to="/harga">
+                Lihat harga
+              </Link>
             </div>
           </div>
 
@@ -406,6 +409,9 @@ export default function Landing() {
           <div className="pub-hero-cta">
             <Link className="pub-cta pub-cta-lg" to="/daftar">
               Mulai gratis <ArrowRight size={18} />
+            </Link>
+            <Link className="pub-ghost" to="/harga">
+              Bandingkan paket
             </Link>
             <Link className="pub-ghost" to="/masuk">
               Sudah punya akun? Masuk

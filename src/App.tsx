@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { BarChart3, House, LogOut, Plus, Stethoscope, Target, User, X } from 'lucide-react'
 import { useIsWideNav } from './breakpoints'
 import {
@@ -22,6 +22,7 @@ import { Mark } from './ui'
 import PublicLayout from './components/PublicLayout'
 import Landing from './screens/Landing'
 import HowItWorks from './screens/HowItWorks'
+import Pricing from './screens/Pricing'
 import Security from './screens/Security'
 import Faq from './screens/Faq'
 import Auth from './screens/Auth'
@@ -33,8 +34,9 @@ import DiagnosisScreen from './screens/Diagnosis'
 import MissionsScreen from './screens/Missions'
 import ProfileScreen from './screens/Profile'
 import DataPrivacyScreen from './screens/DataPrivacy'
+import SubscriptionScreen from './screens/Subscription'
 import AdminMetricsScreen from './screens/AdminMetrics'
-import { AddTxSheet, BudgetSheet, PlusSheet, TxListSheet } from './screens/Sheets'
+import { AddTxSheet, BudgetSheet, TxListSheet } from './screens/Sheets'
 import { planLimits } from './plans'
 
 const NAV: { tab: Tab; label: string; Icon: typeof House }[] = [
@@ -61,12 +63,13 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<{ ok: boolea
   }
 }
 
-export default function App() {
-  const [user, setUser] = useState<AuthUser | null>(null)
-  const [checking, setChecking] = useState(true)
+export default function App({ initialUser }: { initialUser?: AuthUser | null } = {}) {
+  const [user, setUser] = useState<AuthUser | null>(initialUser ?? null)
+  const [checking, setChecking] = useState(initialUser === undefined)
   const navigate = useNavigate()
 
   useEffect(() => {
+    if (initialUser !== undefined) return
     let active = true
     fetchMe().then((u) => {
       if (!active) return
@@ -76,7 +79,7 @@ export default function App() {
     return () => {
       active = false
     }
-  }, [])
+  }, [initialUser])
 
   const handleAuth = useCallback(
     (u: AuthUser) => {
@@ -103,6 +106,14 @@ export default function App() {
         element={
           <PublicLayout loggedIn={!!user}>
             <HowItWorks />
+          </PublicLayout>
+        }
+      />
+      <Route
+        path="/harga"
+        element={
+          <PublicLayout loggedIn={!!user}>
+            <Pricing loggedIn={!!user} />
           </PublicLayout>
         }
       />
@@ -148,6 +159,35 @@ export default function App() {
       />
       <Route
         path="/app"
+        element={
+          checking ? (
+            checkingView
+          ) : !user ? (
+            <Navigate to="/masuk" replace />
+          ) : (
+            <div className="app">
+              <Session
+                key={user.id}
+                email={user.email}
+                onLogout={async () => {
+                  await logout()
+                  setUser(null)
+                  navigate('/masuk', { replace: true })
+                }}
+                onRemove={async () => {
+                  const ok = await deleteAccount()
+                  if (ok) {
+                    setUser(null)
+                    navigate('/', { replace: true })
+                  }
+                }}
+              />
+            </div>
+          )
+        }
+      />
+      <Route
+        path="/app/langganan"
         element={
           checking ? (
             checkingView
@@ -221,6 +261,9 @@ function Session({
   const [tab, setTab] = useState<Tab>('home')
   const [sheet, setSheet] = useState<SheetName>(null)
   const wideNav = useIsWideNav()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const isSubscriptionRoute = location.pathname === '/app/langganan'
 
   const stateRef = useRef(s)
   stateRef.current = s
@@ -501,10 +544,14 @@ function Session({
     setSyncError(res.message || 'Gagal mengembalikan data contoh.')
   }, [])
 
-  const go = useCallback((t: Tab) => {
-    setTab(t)
-    window.scrollTo(0, 0)
-  }, [])
+  const go = useCallback(
+    (t: Tab) => {
+      setTab(t)
+      if (location.pathname !== '/app') navigate('/app')
+      window.scrollTo(0, 0)
+    },
+    [location.pathname, navigate]
+  )
 
   const store: Store = useMemo(
     () => ({
@@ -601,14 +648,14 @@ function Session({
                 </button>
                 <div className="nav-list">
                   {NAV.map((n) => (
-                    <NavBtn key={n.tab} {...n} active={tab === n.tab} onClick={() => go(n.tab)} />
+                    <NavBtn key={n.tab} {...n} active={!isSubscriptionRoute && tab === n.tab} onClick={() => go(n.tab)} />
                   ))}
                 </div>
                 <div className="nav-footer">
                   <button
-                    className={'nav-btn' + (tab === 'profile' ? ' active' : '')}
+                    className={'nav-btn' + (!isSubscriptionRoute && tab === 'profile' ? ' active' : '')}
                     title={s.profile.name || 'Profil'}
-                    aria-current={tab === 'profile' ? 'page' : undefined}
+                    aria-current={!isSubscriptionRoute && tab === 'profile' ? 'page' : undefined}
                     onClick={() => go('profile')}
                   >
                     <User size={20} strokeWidth={1.8} />
@@ -623,14 +670,14 @@ function Session({
             ) : (
               <>
                 {NAV.slice(0, 2).map((n) => (
-                  <NavBtn key={n.tab} {...n} active={tab === n.tab} onClick={() => go(n.tab)} />
+                  <NavBtn key={n.tab} {...n} active={!isSubscriptionRoute && tab === n.tab} onClick={() => go(n.tab)} />
                 ))}
                 <button className="nav-add" onClick={() => setSheet('add')}>
                   <Plus size={24} strokeWidth={2.4} />
                   <span className="sr-only">Catat transaksi</span>
                 </button>
                 {NAV.slice(2).map((n) => (
-                  <NavBtn key={n.tab} {...n} active={tab === n.tab} onClick={() => go(n.tab)} />
+                  <NavBtn key={n.tab} {...n} active={!isSubscriptionRoute && tab === n.tab} onClick={() => go(n.tab)} />
                 ))}
               </>
             )}
@@ -646,18 +693,23 @@ function Session({
               </div>
             )}
 
-            {tab === 'home' && <HomeScreen />}
-            {tab === 'stats' && <StatsScreen />}
-            {tab === 'diagnosis' && <DiagnosisScreen />}
-            {tab === 'missions' && <MissionsScreen />}
-            {tab === 'profile' && <ProfileScreen />}
-            {tab === 'privacy' && <DataPrivacyScreen />}
+            {isSubscriptionRoute ? (
+              <SubscriptionScreen />
+            ) : (
+              <>
+                {tab === 'home' && <HomeScreen />}
+                {tab === 'stats' && <StatsScreen />}
+                {tab === 'diagnosis' && <DiagnosisScreen />}
+                {tab === 'missions' && <MissionsScreen />}
+                {tab === 'profile' && <ProfileScreen />}
+                {tab === 'privacy' && <DataPrivacyScreen />}
+              </>
+            )}
           </div>
 
           {sheet === 'add' && <AddTxSheet onClose={close} />}
           {sheet === 'budget' && <BudgetSheet onClose={close} />}
           {sheet === 'txs' && <TxListSheet onClose={close} />}
-          {sheet === 'plus' && <PlusSheet onClose={close} />}
         </div>
       )}
     </StoreCtx.Provider>

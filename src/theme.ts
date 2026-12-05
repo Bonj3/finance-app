@@ -2,7 +2,7 @@
 export type Theme = 'system' | 'light' | 'dark'
 
 const KEY = 'ascent:theme'
-const mq = window.matchMedia('(prefers-color-scheme: dark)')
+const mq = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null
 
 export function getTheme(): Theme {
   try {
@@ -14,7 +14,8 @@ export function getTheme(): Theme {
 }
 
 export function applyTheme(t: Theme = getTheme()) {
-  const dark = t === 'dark' || (t === 'system' && mq.matches)
+  if (typeof document === 'undefined') return
+  const dark = t === 'dark' || (t === 'system' && !!mq?.matches)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0b1224' : '#eaf2ff')
 }
@@ -28,6 +29,6 @@ export function setTheme(t: Theme) {
   applyTheme(t)
 }
 
-mq.addEventListener('change', () => {
+mq?.addEventListener('change', () => {
   if (getTheme() === 'system') applyTheme('system')
 })

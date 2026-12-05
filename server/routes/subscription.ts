@@ -13,6 +13,10 @@ const DiagnosisSchema = z.object({
   at: z.string().min(10).optional(),
 })
 
+const PaywallHitSchema = z.object({
+  feature: z.enum(['ai', 'diagnosis', 'weekly_missions', 'weekly_reassess', 'tracks']),
+})
+
 function clockFrom(at: string | undefined) {
   if (process.env.NODE_ENV === 'test' && at) {
     const parsed = new Date(at)
@@ -130,6 +134,21 @@ subscriptionRouter.delete('/', async (req, res) => {
     res.status(500).json({ error: 'internal' })
   } finally {
     client.release()
+  }
+})
+
+subscriptionRouter.post('/paywall-hit', async (req, res) => {
+  const parsed = PaywallHitSchema.safeParse(req.body)
+  if (!parsed.success) {
+    res.status(400).json({ error: 'bad_request' })
+    return
+  }
+  try {
+    await hitPaywall(getPool(), req.userId!, parsed.data.feature)
+    res.status(201).json({ ok: true })
+  } catch (err) {
+    console.error('[ascent] POST /api/subscription/paywall-hit', err)
+    res.status(500).json({ error: 'internal' })
   }
 })
 

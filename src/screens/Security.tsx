@@ -30,7 +30,7 @@ export default function Security() {
               </span>
               <h2>Data apa yang disimpan</h2>
               <p>
-                Database Postgres menyimpan akunmu (email huruf kecil, nama panggilan, hash kata sandi), profil keuangan (skill, jam luang, aset, utang, cicilan, estimasi, dan izin AI), transaksi masuk/keluar, misi mingguan, serta hasil analisis AI terakhir bila kamu memakainya.
+                Database Postgres menyimpan akunmu (email huruf kecil, nama panggilan, hash kata sandi), profil keuangan (skill, jam luang, aset, utang, cicilan, estimasi, dan izin AI), status paket langganan uji, transaksi masuk/keluar, misi mingguan, serta hasil analisis AI terakhir bila kamu memakainya.
               </p>
             </article>
 
@@ -119,7 +119,7 @@ export default function Security() {
               </div>
             </div>
             <ul className="pub-limits-list">
-              <li>Produk ini masih berada pada tahap pengembangan dan uji coba di localhost; belum menjalani audit keamanan oleh pihak ketiga independen.</li>
+              <li>Produk ini masih berada pada tahap pengembangan dan uji coba di localhost (termasuk langganan dalam Mode uji — tanpa transaksi nyata); belum menjalani audit keamanan oleh pihak ketiga independen.</li>
               <li>Belum memiliki sertifikasi keamanan eksternal (seperti ISO 27001 atau SOC 2).</li>
               <li>Data finansial di database belum memakai enkripsi tingkat kolom (field-level encryption) dengan kunci terpisah per pengguna.</li>
               <li>Belum tersedia verifikasi email saat mendaftar, alur lupa/reset kata sandi otomatis, autentikasi dua faktor (2FA), ataupun manajemen daftar perangkat yang sedang login.</li>

@@ -92,6 +92,7 @@ export default function PublicLayout({
           <div className="pub-links">
             <Link to="/">Beranda</Link>
             <Link to="/cara-kerja">Cara kerja</Link>
+            <Link to="/harga">Harga</Link>
             <Link to="/keamanan">Keamanan</Link>
             <Link to="/faq">FAQ</Link>
           </div>
@@ -153,6 +154,9 @@ export default function PublicLayout({
               <Link to="/cara-kerja" onClick={() => setMenuOpen(false)}>
                 Cara kerja
               </Link>
+              <Link to="/harga" onClick={() => setMenuOpen(false)}>
+                Harga
+              </Link>
               <Link to="/keamanan" onClick={() => setMenuOpen(false)}>
                 Keamanan
               </Link>
@@ -192,6 +196,7 @@ export default function PublicLayout({
             <div className="pub-footer-links">
               <Link to="/">Beranda</Link>
               <Link to="/cara-kerja">Cara kerja</Link>
+              <Link to="/harga">Harga</Link>
               <Link to="/keamanan">Keamanan</Link>
               <Link to="/faq">FAQ</Link>
               {loggedIn ? (

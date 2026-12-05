@@ -210,4 +210,40 @@ describe.skipIf(!hasDatabaseUrl)('Subscriptions & Plan Enforcement API', () => {
     expect(names).toContain('plan_activated')
     expect(names).toContain('plan_cancelled')
   })
+
+  it('menolak /api/subscription tanpa sesi dan mendukung alur checkout end-to-end serta paywall-hit', async () => {
+    expect((await request(app).get('/api/subscription')).status).toBe(401)
+    expect((await request(app).post('/api/subscription').send({ plan: 'plus' })).status).toBe(401)
+    expect((await request(app).post('/api/subscription/paywall-hit').send({ feature: 'ai' })).status).toBe(401)
+
+    const { agent, userId } = await registerAgent('Checkout E2E', 'checkoute2e')
+
+    const paywallRes = await agent.post('/api/subscription/paywall-hit').send({ feature: 'weekly_missions' })
+    expect(paywallRes.status).toBe(201)
+
+    const viewed = await agent.get('/api/subscription')
+    expect(viewed.status).toBe(200)
+    expect(viewed.body.plan).toBe('free')
+
+    const activated = await agent.post('/api/subscription').send({ plan: 'plus' })
+    expect(activated.status).toBe(201)
+    expect(activated.body.plan).toBe('plus')
+
+    const stateAfter = await agent.get('/api/state')
+    expect(stateAfter.status).toBe(200)
+    expect(stateAfter.body.profile.plan).toBe('plus')
+    expect(stateAfter.body.subscriptions).toHaveLength(1)
+    expect(stateAfter.body.subscriptions[0].status).toBe('active')
+    expect(stateAfter.body.subscriptions[0].mode).toBe('test')
+
+    const events = await getPool().query<{ event_name: string }>(
+      `SELECT event_name FROM events WHERE user_id = $1`,
+      [userId]
+    )
+    const names = events.rows.map((r) => r.event_name)
+    expect(names).toContain('paywall_hit')
+    expect(names).toContain('plan_viewed')
+    expect(names).toContain('checkout_started')
+    expect(names).toContain('plan_activated')
+  })
 })

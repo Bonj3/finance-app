@@ -59,6 +59,74 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
 
 export const TRACK_LIMIT = { free: 1, plus: 3, pro: 3 } as const
 export const MENTOR_STATUS_LABEL = 'Segera hadir'
+export const TEST_MODE_LABEL = 'Mode uji — tanpa transaksi nyata'
+
+export interface PlanSpec {
+  id: PlanId
+  name: string
+  priceIdr: number
+  tagline: string
+  features: { label: string; badge?: string }[]
+}
+
+export const PLAN_SPECS: readonly PlanSpec[] = [
+  {
+    id: 'free',
+    name: 'Gratis',
+    priceIdr: 0,
+    tagline: 'Untuk mulai mencatat arus kas dan mencoba diagnosis dasar.',
+    features: [
+      { label: 'Pencatatan transaksi dan metrik dasar' },
+      { label: '1 diagnosis penuh per bulan' },
+      { label: '1 lintasan misi aktif' },
+      { label: '1 dugaan penyebab teratas' },
+    ],
+  },
+  {
+    id: 'plus',
+    name: 'Plus',
+    priceIdr: PLAN_PRICE_IDR.plus,
+    tagline: 'Untuk menjalankan eksperimen mingguan dan diagnosis penuh tanpa batas.',
+    features: [
+      { label: 'Diagnosis penuh tidak terbatas setiap bulan' },
+      { label: 'Semua dugaan penyebab dan Pendamping AI' },
+      { label: `Hingga ${PLAN_LIMITS.plus.tracks} lintasan misi aktif` },
+      { label: 'Misi mingguan dan reassessment otomatis' },
+    ],
+  },
+  {
+    id: 'pro',
+    name: 'Pro',
+    priceIdr: PLAN_PRICE_IDR.pro,
+    tagline: 'Semua fitur Plus ditambah perangkat refleksi lanjutan.',
+    features: [
+      { label: 'Semua fitur Ascent Plus' },
+      { label: 'Laporan bulanan terstruktur', badge: MENTOR_STATUS_LABEL },
+      { label: 'Simulasi "bagaimana jika"', badge: MENTOR_STATUS_LABEL },
+      { label: 'Sesi mentor 1-on-1', badge: MENTOR_STATUS_LABEL },
+    ],
+  },
+]
+
+export interface PlanComparisonRow {
+  feature: string
+  free: string
+  plus: string
+  pro: string
+  proSoon?: boolean
+}
+
+export const PLAN_COMPARISON: readonly PlanComparisonRow[] = [
+  { feature: 'Pencatatan transaksi & skor 6 dimensi', free: 'Ya', plus: 'Ya', pro: 'Ya' },
+  { feature: 'Diagnosis penuh per bulan', free: '1x / bulan', plus: 'Tak terbatas', pro: 'Tak terbatas' },
+  { feature: 'Lintasan misi aktif', free: '1 lintasan', plus: 'Hingga 3 lintasan', pro: 'Hingga 3 lintasan' },
+  { feature: 'Dugaan akar masalah', free: '1 teratas', plus: 'Semua dugaan', pro: 'Semua dugaan' },
+  { feature: 'Pendamping AI (interpretasi agregat)', free: '—', plus: 'Ya', pro: 'Ya' },
+  { feature: 'Misi mingguan & reassessment', free: '—', plus: 'Ya', pro: 'Ya' },
+  { feature: 'Laporan bulanan', free: '—', plus: '—', pro: MENTOR_STATUS_LABEL, proSoon: true },
+  { feature: 'Simulasi "bagaimana jika"', free: '—', plus: '—', pro: MENTOR_STATUS_LABEL, proSoon: true },
+  { feature: 'Sesi mentor', free: '—', plus: '—', pro: MENTOR_STATUS_LABEL, proSoon: true },
+]
 
 export function isPlanId(value: string): value is PlanId {
   return value === 'free' || value === 'plus' || value === 'pro'
