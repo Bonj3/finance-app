@@ -36,11 +36,21 @@ export default function Security() {
 
             <article className="card pub-sec-card">
               <span className="pub-sec-ico">
+                <KeyRound size={18} />
+              </span>
+              <h2>Masuk dengan Google</h2>
+              <p>
+                Jika kamu memilih Google, Ascent hanya menggunakan dan menyimpan nama, email, serta ID akun Google untuk menghubungkan akun dan membuat sesi. Ascent tidak meminta akses ke Gmail atau Drive. Menghapus akun juga menghapus tautan Google. Ekspor data tidak menyertakan token OAuth.
+              </p>
+            </article>
+
+            <article className="card pub-sec-card">
+              <span className="pub-sec-ico">
                 <Sparkles size={18} />
               </span>
               <h2>Apa yang dikirim ke penyedia AI</h2>
               <p>
-                Pendamping AI hanya berjalan jika kamu menyetujui izinnya. Yang dikirim ke penyedia AI hanyalah angka agregat bulanan, skill, jam luang, kandidat hipotesis, dan ringkasan hasil eksperimen — tanpa nama, email, ataupun daftar transaksi. Keluaran AI juga diperiksa validator otomatis sebelum tampil.
+                Pendamping AI hanya berjalan jika kamu menyetujui izinnya. Yang dikirim ke penyedia AI (xAI) hanya angka agregat, skill, jam luang, kandidat hipotesis, dan ringkasan hasil eksperimen — tanpa nama, email, ataupun daftar transaksi. Keluaran AI juga diperiksa validator otomatis sebelum tampil.
               </p>
             </article>
 
@@ -80,7 +90,7 @@ export default function Security() {
               </span>
               <h3>Ekspor seluruh data (JSON)</h3>
               <p>
-                Dari layar Profil di aplikasi, kamu bisa mengunduh salinan seluruh data akunmu (profil, transaksi, misi, snapshot skor, dan riwayat AI) dalam satu file JSON.
+                Dari layar Data & Privasi di aplikasi, kamu bisa mengunduh salinan seluruh data akunmu (profil, transaksi, misi, snapshot skor, dan riwayat AI) dalam satu file JSON.
               </p>
             </div>
             <div className="card pub-sec-card">
@@ -89,7 +99,7 @@ export default function Security() {
               </span>
               <h3>Hapus akun secara permanen</h3>
               <p>
-                Kamu dapat menghapus akun kapan pun dari menu Profil. Penghapusan akun akan menghapus baris pengguna beserta seluruh data terkaitnya di semua tabel secara berantai.
+                Kamu dapat menghapus akun kapan pun dari layar Data & Privasi. Penghapusan akun akan menghapus baris pengguna beserta seluruh data terkaitnya di semua tabel secara berantai.
               </p>
             </div>
           </div>
@@ -118,7 +128,7 @@ export default function Security() {
               <Link className="btn primary" to="/daftar">
                 Mulai gratis
               </Link>
-              <Link className="btn quiet" to="/faq">
+              <Link className="btn secondary" to="/faq">
                 Baca FAQ
               </Link>
             </div>

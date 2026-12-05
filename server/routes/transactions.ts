@@ -4,6 +4,9 @@ import { requireAuth } from '../auth'
 import { getPool } from '../db/pool'
 import { EXPENSE_CATS, INCOME_CATS } from '../../src/lib'
 import { mapTxRow } from './state'
+import { upsertSnapshot } from '../score-snapshots'
+import { ensurePrimaryMission } from '../primary-missions'
+import { loadUserState } from './state'
 
 const EXPENSE_IDS = new Set(EXPENSE_CATS.map((c) => c.id))
 const INCOME_IDS = new Set(INCOME_CATS.map((c) => c.id))
@@ -110,6 +113,8 @@ transactionsRouter.post('/', async (req, res) => {
           [userId, type, rounded, category, date, note || null]
         )
 
+    await upsertSnapshot(userId)
+    await ensurePrimaryMission(getPool(), userId, await loadUserState(getPool(), userId))
     res.status(201).json({ transaction: mapTxRow(rows[0]) })
   } catch (err) {
     if (err && typeof err === 'object' && 'code' in err && (err as { code?: string }).code === '23505') {
@@ -150,6 +155,8 @@ transactionsRouter.put('/:id', async (req, res) => {
       res.status(404).json({ error: 'not_found' })
       return
     }
+    await upsertSnapshot(req.userId!)
+    await ensurePrimaryMission(getPool(), req.userId!, await loadUserState(getPool(), req.userId!))
     res.status(200).json({ transaction: mapTxRow(rows[0]) })
   } catch (err) {
     console.error('[ascent] PUT /api/transactions/:id', err)
@@ -173,6 +180,8 @@ transactionsRouter.delete('/:id', async (req, res) => {
       res.status(404).json({ error: 'not_found' })
       return
     }
+    await upsertSnapshot(req.userId!)
+    await ensurePrimaryMission(getPool(), req.userId!, await loadUserState(getPool(), req.userId!))
     res.status(200).json({ ok: true, id: idParsed.data })
   } catch (err) {
     console.error('[ascent] DELETE /api/transactions/:id', err)

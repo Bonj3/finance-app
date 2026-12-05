@@ -1,9 +1,9 @@
 // Endpoint POST /api/hypotheses. Berjalan di server (Node) supaya kunci API tidak pernah sampai ke browser.
 // Tugasnya hanya meminta draf ke LLM; pemeriksaan isi draf dilakukan validator di src/validator.ts.
-import Anthropic from '@anthropic-ai/sdk'
-import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 import { Router } from 'express'
 import { z } from 'zod'
+import { requireAuth } from './auth'
+import { getPool } from './db/pool'
 
 const HYP_IDS = ['skill', 'access', 'time', 'habit', 'leak', 'debt'] as const
 const money = z.number().finite()
@@ -85,43 +85,98 @@ Tulis dalam bahasa Indonesia yang santai tetapi sopan, dengan sapaan "kamu". Isi
 type Result = { status: number; json: unknown }
 const fail = (status: number, error: string): Result => ({ status, json: { error } })
 
-export async function handle(body: unknown, apiKey: string | undefined): Promise<Result> {
+const DEFAULT_MODEL = 'grok-4-1-fast-non-reasoning'
+const XAI_URL = 'https://api.x.ai/v1/chat/completions'
+
+type FetchLike = typeof fetch
+
+function errorMessage(body: unknown): string {
+  if (!body || typeof body !== 'object') return ''
+  const error = (body as { error?: unknown }).error
+  if (typeof error === 'string') return error
+  if (error && typeof error === 'object' && 'message' in error) return String((error as { message: unknown }).message)
+  return ''
+}
+
+export async function handle(
+  body: unknown,
+  apiKey: string | undefined,
+  fetchImpl: FetchLike = fetch,
+  model = DEFAULT_MODEL,
+  timeoutMs = 30_000
+): Promise<Result> {
   if (!apiKey) return fail(503, 'no_key')
   const payload = Payload.safeParse(body)
   if (!payload.success) return fail(400, 'bad_request')
 
-  const client = new Anthropic({ apiKey })
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const res = await client.beta.messages.parse({
-      model: 'claude-opus-5-5',
-      max_tokens: 16000,
-      // Bila model utama menolak karena kebijakan, server Anthropic mencoba model pengganti bawaannya.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      system: SYSTEM,
-      output_config: { effort: 'medium', format: betaZodOutputFormat(Output) },
-      messages: [{ role: 'user', content: JSON.stringify(payload.data) }],
+    const jsonSchema = {
+      type: 'json_schema',
+      json_schema: { name: 'ascent_hypotheses', strict: true, schema: z.toJSONSchema(Output) },
+    }
+    const request = (responseFormat: unknown) => fetchImpl(XAI_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: model || DEFAULT_MODEL,
+        max_tokens: 2000,
+        temperature: 0.3,
+        messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify(payload.data) }],
+        response_format: responseFormat,
+      }),
     })
-    if (res.stop_reason === 'refusal') return fail(422, 'refusal')
-    if (!res.parsed_output) return fail(502, 'upstream')
-    return { status: 200, json: { ...res.parsed_output, model: res.model } }
-  } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) return fail(502, 'auth')
-    if (err instanceof Anthropic.RateLimitError) return fail(429, 'rate')
-    if (err instanceof Anthropic.APIConnectionError) return fail(502, 'network')
-    if (err instanceof Anthropic.APIError) {
-      console.error('[ascent] Anthropic API', err.status, err.message)
+
+    let res = await request(jsonSchema)
+    let resultBody: unknown = await res.json().catch(() => null)
+    if (res.status === 400 && /response.?format|json.?schema|structured output|unsupported/i.test(errorMessage(resultBody))) {
+      res = await request({ type: 'json_object' })
+      resultBody = await res.json().catch(() => null)
+    }
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) return fail(502, 'auth')
+      if (res.status === 429) return fail(429, 'rate')
       return fail(502, 'upstream')
     }
-    throw err
+    const choice = (resultBody as { choices?: Array<{ message?: { content?: unknown } }> } | null)?.choices?.[0]
+    const content = choice?.message?.content
+    if (typeof content !== 'string') return fail(502, 'upstream')
+    let parsedJson: unknown
+    try { parsedJson = JSON.parse(content) } catch { return fail(502, 'upstream') }
+    const output = Output.safeParse(parsedJson)
+    if (!output.success) return fail(502, 'upstream')
+    const responseModel = (resultBody as { model?: unknown }).model
+    return { status: 200, json: { ...output.data, model: typeof responseModel === 'string' ? responseModel : model || DEFAULT_MODEL } }
+  } catch (err) {
+    if (controller.signal.aborted || (err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError'))) return fail(502, 'network')
+    if (err instanceof TypeError) return fail(502, 'network')
+    return fail(502, 'upstream')
+  } finally {
+    clearTimeout(timeout)
   }
 }
 
 export const hypothesesRouter = Router()
 
+hypothesesRouter.use(requireAuth)
+
 hypothesesRouter.post('/', async (req, res) => {
   try {
-    const out = await handle(req.body, process.env.ANTHROPIC_API_KEY)
+    const userId = req.userId!
+    const pool = getPool()
+    const profile = await pool.query<{ ai_consent: boolean }>('SELECT ai_consent FROM profiles WHERE user_id = $1', [userId])
+    if (!profile.rows[0]?.ai_consent) { res.status(403).json({ error: 'consent_required' }); return }
+    const rate = await pool.query<{ count: number }>("SELECT count(*)::int count FROM ai_outputs WHERE user_id = $1 AND generated_at >= now() - interval '1 hour'", [userId])
+    if (rate.rows[0].count >= 10) { res.status(429).json({ error: 'rate' }); return }
+    const out = await handle(req.body, process.env.XAI_API_KEY, fetch, process.env.GROK_MODEL || DEFAULT_MODEL)
+    if (out.status === 200 && out.json && typeof out.json === 'object') {
+      const result = out.json as { model?: string; note?: string; hypotheses?: unknown[] }
+      const sig = `api-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+      await pool.query('INSERT INTO ai_outputs (user_id,sig,model,note,hyps,report) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb)', [userId, sig, result.model ?? '', result.note ?? '', JSON.stringify(result.hypotheses ?? []), JSON.stringify({ accepted: result.hypotheses?.length ?? 0, adjusted: [], rejected: [] })])
+      await pool.query(`INSERT INTO events (user_id,event_name,payload) VALUES ($1,'ai_run',$2::jsonb)`, [userId, JSON.stringify({ model: result.model ?? '', count: result.hypotheses?.length ?? 0 })])
+    }
     res.status(out.status).json(out.json)
   } catch (err) {
     console.error('[ascent] /api/hypotheses', err)

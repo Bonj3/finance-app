@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ChevronRight, Download, LogOut } from 'lucide-react'
-import { Profile, useStore, ymd } from '../lib'
-import { DEMO, exportAccount } from '../auth'
+import { ArrowLeft, ChevronRight, LogOut } from 'lucide-react'
+import { Profile, useStore } from '../lib'
+import { DEMO } from '../auth'
 import { Field, MoneyInput } from '../ui'
 import { DEMAND } from './Onboarding'
 import { Theme, getTheme, setTheme } from '../theme'
@@ -14,32 +14,11 @@ const THEMES: { id: Theme; label: string }[] = [
 ]
 
 export default function ProfileScreen() {
-  const { s, saveProfile, revokeAi, resetDemo, open, go, email, logout, removeAccount } = useStore()
-  const [confirm, setConfirm] = useState(false)
+  const { s, saveProfile, resetDemo, open, go, email, logout } = useStore()
   const [busy, setBusy] = useState(false)
-  const [exportErr, setExportErr] = useState('')
   const [theme, setThemeState] = useState(getTheme)
   const p = s.profile
   const up = (patch: Partial<Profile>) => void saveProfile(patch)
-
-  const exportData = async () => {
-    if (busy) return
-    setBusy(true)
-    setExportErr('')
-    try {
-      const payload = await exportAccount()
-      const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `ascent-data-${ymd(new Date())}.json`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch {
-      setExportErr('Gagal mengekspor data dari server. Coba lagi.')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   return (
     <div className="screen">
@@ -108,7 +87,7 @@ export default function ProfileScreen() {
               <h2 className="card-title">{p.plan === 'plus' ? 'Ascent Plus' : 'Ascent Gratis'}</h2>
               <small>{p.plan === 'plus' ? 'Semua hipotesis, misi mingguan, reassessment.' : 'Pencatatan, metrik dasar, satu hipotesis.'}</small>
             </div>
-            <button className="btn quiet" onClick={() => open('plus')}>
+            <button className="btn secondary" onClick={() => open('plus')}>
               {p.plan === 'plus' ? 'Kelola' : 'Lihat Plus'}
             </button>
           </div>
@@ -133,27 +112,11 @@ export default function ProfileScreen() {
           </div>
 
           <h2 className="sec">Datamu</h2>
+          <button className="btn secondary block" onClick={() => go('privacy')}>Kelola Data & Privasi</button>
           <div className="card form">
-            <p>
-              Transaksi dan profilmu tersimpan aman di server Ascent. Bila kamu memakai Pendamping AI, hanya ringkasan angka, skill, dan jam luang yang dikirim ke penyedia AI untuk
-              diproses. Kamu berhak mengekspor dan menghapus datamu kapan pun (UU 27/2022 tentang Pelindungan Data Pribadi).
-            </p>
-            {p.aiConsent && (
-              <button className="btn quiet block" onClick={() => void revokeAi()} disabled={busy}>
-                Cabut izin Pendamping AI
-              </button>
-            )}
-            <button className="btn quiet block" onClick={exportData} disabled={busy}>
-              <Download size={16} /> {busy ? 'Menyiapkan data...' : 'Ekspor data (JSON)'}
-            </button>
-            {exportErr && (
-              <p className="hint-box warn" role="alert">
-                {exportErr}
-              </p>
-            )}
             {email === DEMO.email && (
               <button
-                className="btn quiet block"
+                className="btn secondary block"
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true)
@@ -165,28 +128,6 @@ export default function ProfileScreen() {
                 }}
               >
                 Kembalikan data contoh
-              </button>
-            )}
-          </div>
-
-          <div className="card form">
-            {confirm ? (
-              <>
-                <p>
-                  <b>Hapus akun {email} beserta semua transaksi, diagnosis, dan misinya?</b> Ini tidak bisa dibatalkan.
-                </p>
-                <div className="two">
-                  <button className="btn quiet" onClick={() => setConfirm(false)}>
-                    Batal
-                  </button>
-                  <button className="btn danger" onClick={removeAccount}>
-                    Ya, hapus
-                  </button>
-                </div>
-              </>
-            ) : (
-              <button className="btn danger-text block" onClick={() => setConfirm(true)}>
-                Hapus akun dan semua data
               </button>
             )}
           </div>

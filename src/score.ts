@@ -2,6 +2,7 @@
 // File ini menjadi satu-satunya sumber kebenaran untuk bobot, rumus, dan perhitungan skor.
 import { BottleneckId, Metrics, computeMetrics } from './engine'
 import { State, pct, rp } from './lib'
+import { BOTTLENECK_COPY } from './bottleneck-copy'
 
 export type DimensionId = 'cashflow' | 'liquidity' | 'debt' | 'wealth' | 'resilience' | 'earning'
 
@@ -75,12 +76,8 @@ export const SCORE_WEIGHTS: Record<DimensionId, number> = SCORE_DIMENSIONS.reduc
 
 /** Pemetaan bottleneck utama -> dimensi skor terkait (tidak mengganti aturan detectBottlenecks). */
 export const BOTTLENECK_DIMENSION: Partial<Record<BottleneckId, DimensionId>> = {
-  income_ceiling: 'earning',
-  negative_cashflow: 'cashflow',
-  leak: 'cashflow',
-  debt: 'debt',
-  emergency: 'liquidity',
-}
+  ...Object.fromEntries(Object.entries(BOTTLENECK_COPY).map(([id, copy]) => [id, copy.dimensionId])),
+} as Partial<Record<BottleneckId, DimensionId>>
 
 export interface ScoreBreakdownMetrics {
   income: number
@@ -113,6 +110,8 @@ export interface ScoreSnapshot {
   cashflow: number
   netWorth: number
   emergencyMonths: number
+  basis: 0 | 1 | 2 | 3
+  basisMonths: number
   breakdown: ScoreBreakdown
   recordedAt: string
 }

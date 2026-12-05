@@ -6,6 +6,7 @@ import { emptyState } from '../lib'
 import { usePageMeta } from '../meta'
 import { SCORE_DIMENSIONS, computeScore } from '../score'
 import { MoneyInput } from '../ui'
+import { BOTTLENECK_COPY } from '../bottleneck-copy'
 
 const RESEARCH_FACTS = [
   {
@@ -187,7 +188,7 @@ export default function Landing() {
                   <div className="pub-calc-score">
                     <div>
                       <span className="label">Hasil diagnosis awal (di perangkatmu)</span>
-                      <h3 className="pub-calc-headline">{diagnosis.bottleneck.headline}</h3>
+                      <h3 className="pub-calc-headline">{BOTTLENECK_COPY[diagnosis.bottleneck.id].title}</h3>
                     </div>
                     <div className="pub-calc-total">
                       <span className="label">Skor</span>

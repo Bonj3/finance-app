@@ -1,30 +1,56 @@
-import { useMemo } from 'react'
-import { Check, RefreshCw } from 'lucide-react'
-import { Mission, parseYmd, useStore } from '../lib'
-import { computeMetrics, detectBottlenecks } from '../engine'
+import { useMemo, useState } from 'react'
+import { Check, RefreshCw, Target } from 'lucide-react'
+import { Mission, formatIdDateRange, parseYmd, useStore, ymd } from '../lib'
+import { computeMetrics, detectBottlenecks, type BottleneckId } from '../engine'
 import { currentHypotheses } from '../ai'
-import { Meter } from '../ui'
+import { Field, Meter } from '../ui'
+import PrimaryMissionCard from '../components/PrimaryMissionCard'
+import { MISSION_TRACKS, recommendedTrackForBottleneck } from '../mission'
 
 const RESULTS: { id: NonNullable<Mission['result']>; label: string }[] = [
   { id: 'support', label: 'Mendukung' },
   { id: 'against', label: 'Tidak mendukung' },
   { id: 'unclear', label: 'Belum jelas' },
 ]
-const weekLabel = (start: string) => parseYmd(start).toLocaleDateString('id-ID', { day: 'numeric', month: 'long' })
+const weekEnd = (start: string) => { const date = parseYmd(start); date.setDate(date.getDate() + 6); return ymd(date) }
 
 export default function MissionsScreen() {
-  const { s, patchMission, closeWeek, open, go } = useStore()
+  const { s, patchMission, closeWeek, open, go, reloadState } = useStore()
+  const [amounts, setAmounts] = useState<Record<string, string>>({})
+  const [trackSaving, setTrackSaving] = useState(false)
+  const [trackError, setTrackError] = useState('')
   const m = useMemo(() => computeMetrics(s), [s])
   const hyps = useMemo(() => currentHypotheses(s, m, detectBottlenecks(m)[0]).hyps, [s, m])
   const plus = s.profile.plan === 'plus'
+  const recommended = s.primaryMission ? recommendedTrackForBottleneck(s.primaryMission.bottleneckId as BottleneckId) : null
+  const chooseTrack = async (track: typeof MISSION_TRACKS[number]['id']) => {
+    setTrackSaving(true); setTrackError('')
+    try {
+      const res = await fetch('/api/primary-mission/track', { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ track }) })
+      if (!res.ok) throw new Error('failed')
+      await reloadState()
+    } catch { setTrackError('Lintasan belum tersimpan. Coba lagi.') }
+    finally { setTrackSaving(false) }
+  }
+  const trackPicker = s.primaryMission ? <section className="mission-track-picker" aria-labelledby="mission-track-title">
+    <div><h2 id="mission-track-title" className="sec">Pilih lintasan misimu</h2><p className="fine">Kamu bisa mengganti fokus kapan saja. Progres mengikuti catatan dan baseline, bukan angka yang kamu isi sendiri.</p></div>
+    <div className="mission-track-grid">{MISSION_TRACKS.map((track) => <button key={track.id} type="button" className={'card mission-track-option' + (s.primaryMission?.track === track.id ? ' selected' : '')} aria-pressed={s.primaryMission?.track === track.id} disabled={trackSaving || s.primaryMission?.track === track.id} onClick={() => void chooseTrack(track.id)}>
+      <span className="row"><b>{track.title}</b>{recommended === track.id && <span className="badge">Disarankan</span>}</span>
+      <span>{track.description}</span>
+      {track.id === 'dana_darurat' && s.primaryMission?.bottleneckId === 'debt' && <small>Catatan: lintasan ini membangun tabungan; rasio cicilan tetap dipantau terpisah.</small>}
+    </button>)}</div>
+    {trackError && <p className="field-error" role="alert">{trackError}</p>}
+  </section> : null
 
-  const patch = (id: string, p: { done?: boolean; result?: Mission['result'] | null }) => void patchMission(id, p)
+  const patch = (id: string, p: { done?: boolean; result?: Mission['result'] | null; actualAmount?: number }) => void patchMission(id, p)
 
   if (!plus)
     return (
       <div className="screen">
-        <h1 className="title">Misi</h1>
-        <div className="card empty tall">
+        <header className="page-head"><div className="page-head-main"><h1 className="title">Misi</h1></div></header>
+        {trackPicker}
+        <div className="card empty tall mission-empty-card">
+          <span className="mission-empty-icon" aria-hidden="true"><Target size={28} strokeWidth={1.8} /></span>
           <h2 className="card-title">Misi mingguan ada di Ascent Plus</h2>
           <p>Maksimal tiga aksi kecil tiap minggu untuk menguji hipotesis, lalu diagnosis diperbarui dari hasilnya.</p>
           <button className="btn primary" onClick={() => open('plus')}>
@@ -37,8 +63,10 @@ export default function MissionsScreen() {
   if (!hyps.length)
     return (
       <div className="screen">
-        <h1 className="title">Misi</h1>
-        <div className="card empty tall">
+        <header className="page-head"><div className="page-head-main"><h1 className="title">Misi</h1></div></header>
+        {trackPicker}
+        <div className="card empty tall mission-empty-card">
+          <span className="mission-empty-icon" aria-hidden="true"><Target size={28} strokeWidth={1.8} /></span>
           <h2 className="card-title">Belum ada diagnosis</h2>
           <p>Misi disusun dari hipotesis. Catat transaksi dulu supaya diagnosis bisa berjalan.</p>
           <button className="btn primary" onClick={() => open('add')}>
@@ -54,24 +82,24 @@ export default function MissionsScreen() {
 
   return (
     <div className="screen">
-      <h1 className="title">Misi minggu ini</h1>
-      <p className="sub">{s.week ? `Minggu ${weekLabel(s.week.start)}` : 'Menyusun misi…'}</p>
+      <header className="page-head"><div className="page-head-main"><h1 className="title">Misi minggu ini</h1><p className="page-sub">{s.week ? formatIdDateRange(s.week.start, weekEnd(s.week.start)) : 'Menyusun misi…'}</p></div></header>
+      {trackPicker}
 
-      <div className="missions-grid">
-        <div className="missions-primary" aria-hidden="true" />
+      <div className="grid-12 missions-grid">
+        <div className="missions-primary span-12">{s.primaryMission && <PrimaryMissionCard mission={s.primaryMission} metrics={m} />}</div>
 
-        <div className="missions-list">
+        <div className="missions-list span-8">
           {list.map((x) => {
             const h = hyps.find((y) => y.id === x.hypId)
             return (
               <article key={x.id} className={'card mission' + (x.done ? ' done' : '')}>
-                <button className="check" aria-label={`${x.done ? 'Batalkan' : 'Tandai selesai'}: ${x.title}`} aria-pressed={x.done} onClick={() => patch(x.id, { done: !x.done, result: undefined })}>
-                  {x.done && <Check size={16} strokeWidth={3} />}
-                </button>
+                {x.actionMetric && x.actionMetric !== 'experiments_done' ? <span className="check" aria-hidden="true">{x.done && <Check size={16} strokeWidth={3} />}</span> : <button className="check" aria-label={`${x.done ? 'Batalkan' : 'Tandai selesai'}: ${x.title}`} aria-pressed={x.done} onClick={() => patch(x.id, { done: !x.done, result: undefined })}>{x.done && <Check size={16} strokeWidth={3} />}</button>}
                 <div className="mission-body">
                   <span className="kind">{x.kind === 'experiment' ? 'Eksperimen' : 'Pembangunan'}</span>
                   <h3 className="card-title flat">{x.title}</h3>
                   <p>{x.detail}</p>
+                  {x.actionMetric && s.primaryMission && <small className="for">Mendukung: {s.primaryMission.objective}</small>}
+                  {x.actionMetric && x.actionMetric !== 'experiments_done' && !x.done && <Field label="Nominal dampak aktual (Rp)" inline><input className="input" id={`actual-${x.id}`} inputMode="numeric" type="number" min="0" step="10000" value={amounts[x.id] ?? ''} onChange={(e) => setAmounts((v) => ({ ...v, [x.id]: e.target.value }))} /><button className="btn secondary" disabled={!amounts[x.id] || !Number.isFinite(Number(amounts[x.id])) || Number(amounts[x.id]) < 0} onClick={() => patchMission(x.id, { done: true, actualAmount: Number(amounts[x.id]) })}>Simpan hasil dan tandai selesai</button></Field>}
                   {h && <small className="for">{x.kind === 'experiment' ? 'Menguji' : 'Memperbaiki'}: {h.title.toLowerCase()}</small>}
                   {x.done && x.kind === 'experiment' && (
                     <div className="result">
@@ -91,14 +119,14 @@ export default function MissionsScreen() {
           })}
 
           <button
-            className="btn primary block"
+            className="btn primary"
             disabled={done === 0 || pending}
             onClick={async () => {
               const ok = await closeWeek()
               if (ok) go('diagnosis')
             }}
           >
-            <RefreshCw size={16} /> Tutup minggu dan perbarui diagnosis
+            <RefreshCw size={16} /> Reassess dan susun minggu berikutnya
           </button>
           <p className="fine">
             {pending
@@ -109,7 +137,7 @@ export default function MissionsScreen() {
           </p>
         </div>
 
-        <div className="missions-side">
+        <div className="missions-side span-4">
           <div className="card slim">
             <div className="row">
               <span className="label">Selesai</span>
@@ -128,7 +156,7 @@ export default function MissionsScreen() {
               <dl className="card list metrics">
                 {[...s.history].reverse().map((w, i) => (
                   <div key={w.start + i}>
-                    <dt>Minggu {weekLabel(w.start)}</dt>
+                    <dt>{formatIdDateRange(w.start, weekEnd(w.start))}</dt>
                     <dd className="num">
                       {w.missions.filter((x) => x.done).length} <em>dari {w.missions.length}</em>
                     </dd>

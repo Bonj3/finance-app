@@ -1,13 +1,20 @@
 import crypto from 'node:crypto'
+import { OAuth2Client } from 'google-auth-library'
 import request from 'supertest'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupTestSchema } from './test-db'
 import { createApp } from './app'
 import { SESSION_COOKIE, hashToken, resetAuthRateLimit } from './auth'
 import { closePool, getPool } from './db/pool'
+import { loadServerEnv } from './db/env'
+
+loadServerEnv()
+const hasDatabaseUrl = Boolean(process.env.DATABASE_URL)
 
 const app = createApp()
 const createdEmails: string[] = []
+const googleEnvNames = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI', 'APP_URL'] as const
+const originalGoogleEnv = Object.fromEntries(googleEnvNames.map((name) => [name, process.env[name]])) as Record<(typeof googleEnvNames)[number], string | undefined>
 
 function uniqueEmail(prefix: string) {
   const email = `${prefix}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}@ascent.test`.toLowerCase()
@@ -24,15 +31,43 @@ function extractCookieValue(setCookie: string[] | undefined, name: string): stri
   return null
 }
 
+function mockGoogleIdentity(payload: Record<string, unknown>) {
+  vi.spyOn(OAuth2Client.prototype, 'getToken').mockResolvedValue({ tokens: { id_token: 'test-id-token' } } as never)
+  vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({ getPayload: () => payload } as never)
+}
+
+async function googleCallback(email: string, sub: string, name = 'Pengguna Google') {
+  mockGoogleIdentity({ sub, email, name, email_verified: true })
+  const agent = request.agent(app)
+  const start = await agent.get('/api/auth/google/start')
+  expect(start.status).toBe(302)
+  const googleUrl = new URL(start.headers.location)
+  const callback = await agent.get('/api/auth/google/callback').query({ code: 'test-code', state: googleUrl.searchParams.get('state') })
+  return { agent, callback }
+}
+
 beforeAll(async () => {
-  await setupTestSchema()
+  if (hasDatabaseUrl) await setupTestSchema()
 }, 30000)
 
 beforeEach(() => {
   resetAuthRateLimit()
+  process.env.GOOGLE_CLIENT_ID = 'google-client.test'
+  process.env.GOOGLE_CLIENT_SECRET = 'google-secret.test'
+  process.env.GOOGLE_REDIRECT_URI = 'http://localhost:5173/api/auth/google/callback'
+  process.env.APP_URL = 'http://localhost:5173'
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  for (const name of googleEnvNames) {
+    if (originalGoogleEnv[name] === undefined) delete process.env[name]
+    else process.env[name] = originalGoogleEnv[name]
+  }
 })
 
 afterAll(async () => {
+  if (!hasDatabaseUrl) return
   const pool = getPool()
   if (createdEmails.length) {
     await pool.query('DELETE FROM users WHERE email = ANY($1)', [createdEmails])
@@ -40,7 +75,105 @@ afterAll(async () => {
   await closePool()
 })
 
-describe('Auth & Account API', () => {
+describe.skipIf(!hasDatabaseUrl)('Auth & Account API', () => {
+  it('OAuth Google menolak state yang tidak cocok dan menghapus cookie alur', async () => {
+    const getToken = vi.spyOn(OAuth2Client.prototype, 'getToken')
+    const agent = request.agent(app)
+    const start = await agent.get('/api/auth/google/start')
+    expect(start.status).toBe(302)
+    expect(start.headers.location).toContain('accounts.google.com')
+    expect(start.headers.location).toContain('code_challenge_method=S256')
+    const verifier = extractCookieValue(start.headers['set-cookie'] as unknown as string[] | undefined, 'ascent_google_verifier')
+    expect(verifier).toBeTruthy()
+    expect((start.headers['set-cookie'] as unknown as string[]).some((cookie) => cookie.includes('Max-Age=600') && cookie.includes('HttpOnly') && cookie.includes('SameSite=Lax'))).toBe(true)
+    expect(new URL(start.headers.location).searchParams.get('code_challenge')).toBe(crypto.createHash('sha256').update(verifier!).digest('base64url'))
+    const callback = await agent.get('/api/auth/google/callback').query({ code: 'test-code', state: 'state-yang-salah' })
+    expect(callback.status).toBe(302)
+    expect(callback.headers.location).toBe('http://localhost:5173/masuk?error=google')
+    expect((callback.headers['set-cookie'] as unknown as string[]).some((cookie) => cookie.includes('ascent_google_state=;'))).toBe(true)
+    expect(getToken).not.toHaveBeenCalled()
+  })
+
+  it('OAuth Google menolak email yang belum terverifikasi', async () => {
+    const agent = request.agent(app)
+    const start = await agent.get('/api/auth/google/start')
+    const state = new URL(start.headers.location).searchParams.get('state')
+    mockGoogleIdentity({ sub: 'unverified-sub', email: uniqueEmail('unverified'), name: 'Belum Terverifikasi', email_verified: false })
+    const callback = await agent.get('/api/auth/google/callback').query({ code: 'test-code', state })
+    expect(callback.status).toBe(302)
+    expect(callback.headers.location).toBe('http://localhost:5173/masuk?error=google')
+  })
+
+  it('OAuth Google membuat user baru, profile kosong, dan sesi token-hash', async () => {
+    const email = uniqueEmail('google-new')
+    const { agent, callback } = await googleCallback(email, `sub-${crypto.randomBytes(5).toString('hex')}`, 'Google Baru')
+    expect(callback.status).toBe(302)
+    expect(callback.headers.location).toBe('http://localhost:5173/app')
+    expect(OAuth2Client.prototype.getToken).toHaveBeenCalledWith(expect.objectContaining({ code: 'test-code', codeVerifier: expect.any(String) }))
+    expect(OAuth2Client.prototype.verifyIdToken).toHaveBeenCalledWith({ idToken: 'test-id-token', audience: 'google-client.test' })
+    const me = await agent.get('/api/auth/me')
+    expect(me.status).toBe(200)
+    expect(me.body.user.email).toBe(email)
+    expect(me.body.user.name).toBe('Google Baru')
+    const pool = getPool()
+    const user = await pool.query('SELECT id,password_hash,google_sub FROM users WHERE email=$1', [email])
+    expect(user.rows).toHaveLength(1)
+    expect(user.rows[0].password_hash).toBeNull()
+    expect(user.rows[0].google_sub).toMatch(/^sub-/)
+    const profile = await pool.query('SELECT onboarded,name FROM profiles WHERE user_id=$1', [user.rows[0].id])
+    expect(profile.rows).toEqual([{ onboarded: false, name: 'Google Baru' }])
+    const session = await pool.query('SELECT token_hash FROM sessions WHERE user_id=$1', [user.rows[0].id])
+    const cookie = extractCookieValue(callback.headers['set-cookie'] as unknown as string[] | undefined, SESSION_COOKIE)
+    expect(session.rows).toHaveLength(1)
+    expect(session.rows[0].token_hash).toBe(hashToken(cookie!))
+    const exported = await agent.get('/api/account/export')
+    expect(exported.status).toBe(200)
+    expect(exported.body.user.google_sub).toBeUndefined()
+    expect(JSON.stringify(exported.body)).not.toContain('test-id-token')
+    expect(JSON.stringify(exported.body)).not.toContain(cookie)
+    expect((await agent.post('/api/account/delete')).status).toBe(200)
+    expect((await pool.query('SELECT count(*)::int AS count FROM users WHERE id=$1', [user.rows[0].id])).rows[0].count).toBe(0)
+  })
+
+  it('OAuth Google menautkan email yang sudah ada tanpa membuat duplikat', async () => {
+    const email = uniqueEmail('google-link')
+    const registered = await request(app).post('/api/auth/register').send({ name: 'Akun Lama', email, password: 'password123' })
+    expect(registered.status).toBe(201)
+    const userId = registered.body.user.id
+    const { agent, callback } = await googleCallback(email.toUpperCase(), `linked-${crypto.randomBytes(5).toString('hex')}`)
+    expect(callback.status).toBe(302)
+    expect((await agent.get('/api/auth/me')).body.user.id).toBe(userId)
+    const rows = await getPool().query('SELECT id,google_sub FROM users WHERE email=$1', [email])
+    expect(rows.rows).toHaveLength(1)
+    expect(rows.rows[0].google_sub).toMatch(/^linked-/)
+  })
+
+  it('login kedua dengan google_sub yang sama memakai user yang sama', async () => {
+    const email = uniqueEmail('google-repeat')
+    const sub = `repeat-${crypto.randomBytes(5).toString('hex')}`
+    const first = await googleCallback(email, sub)
+    const firstId = (await first.agent.get('/api/auth/me')).body.user.id
+    const second = await googleCallback(email, sub)
+    const secondId = (await second.agent.get('/api/auth/me')).body.user.id
+    expect(second.callback.status).toBe(302)
+    expect(secondId).toBe(firstId)
+    const count = await getPool().query('SELECT count(*)::int AS count FROM users WHERE email=$1', [email])
+    expect(count.rows[0].count).toBe(1)
+  })
+
+  it('password login Google-only memberi 401 dan pesan identik dengan email tak dikenal', async () => {
+    const email = uniqueEmail('google-only')
+    await getPool().query('INSERT INTO users (email,name,password_hash,google_sub) VALUES ($1,$2,NULL,$3)', [email, 'Google Only', `only-${crypto.randomBytes(5).toString('hex')}`])
+    const [googleOnly, unknown] = await Promise.all([
+      request(app).post('/api/auth/login').send({ email, password: 'password123' }),
+      request(app).post('/api/auth/login').send({ email: uniqueEmail('unknown'), password: 'password123' }),
+    ])
+    expect(googleOnly.status).toBe(401)
+    expect(unknown.status).toBe(401)
+    expect(googleOnly.body).toEqual(unknown.body)
+    expect(googleOnly.body.error).toBe('Email atau kata sandi salah.')
+  })
+
   it('menolak /api/auth/me tanpa cookie dengan 401', async () => {
     const res = await request(app).get('/api/auth/me')
     expect(res.status).toBe(401)
@@ -231,7 +364,8 @@ describe('Auth & Account API', () => {
     expect(expRes.body.primaryMissions).toHaveLength(1)
     expect(expRes.body.missions).toHaveLength(1)
     expect(expRes.body.aiOutputs).toHaveLength(1)
-    expect(expRes.body.events).toHaveLength(1)
+    expect(expRes.body.events).toHaveLength(2)
+    expect(expRes.body.events.map((event: { event_name: string }) => event.event_name).sort()).toEqual(['signup', 'test_event'])
 
     const delRes = await agent.post('/api/account/delete')
     expect(delRes.status).toBe(200)

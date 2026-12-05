@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, Eye, EyeOff } from 'lucide-react'
-import { AuthUser, DEMO, login, register } from '../auth'
+import { Check, Eye, EyeOff, UserRound } from 'lucide-react'
+import { AuthUser, login, register } from '../auth'
 import { usePageMeta } from '../meta'
 import { Field, Mark } from '../ui'
 
@@ -33,9 +33,19 @@ export default function Auth({
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<{ field: string; error: string } | null>(null)
+  const [googleEnabled, setGoogleEnabled] = useState(false)
 
   useEffect(() => {
-    setErr(null)
+    fetch('/api/auth/config').then((res) => res.json()).then((data: { google?: boolean }) => {
+      setGoogleEnabled(data.google === true)
+    }).catch(() => setGoogleEnabled(false))
+  }, [])
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    setErr(params.get('error') === 'google'
+      ? { field: 'form', error: 'Masuk dengan Google belum berhasil. Coba lagi atau gunakan email dan kata sandi.' }
+      : null)
   }, [mode])
 
   const submit = async (e: FormEvent) => {
@@ -47,19 +57,6 @@ export default function Auth({
       const r = isLogin ? await login(email, password) : await register(name, email, password)
       if (r.ok) onAuth(r.user)
       else setErr({ field: r.field, error: r.error })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const loginDemo = async () => {
-    if (busy) return
-    setBusy(true)
-    setErr(null)
-    try {
-      const r = await login(DEMO.email, DEMO.password)
-      if (r.ok) onAuth(r.user)
-      else setErr({ field: 'form', error: r.error })
     } finally {
       setBusy(false)
     }
@@ -168,16 +165,11 @@ export default function Auth({
             <span>atau</span>
           </div>
 
-          <div className="demo auth-demo">
-            <div className="auth-demo-copy">
-              <b>Coba akun demo</b>
-              <span>{DEMO.email} · Sandi: {DEMO.password}</span>
-              <small>Akun demo dipakai bersama, jangan simpan data pribadi.</small>
-            </div>
-            <button className="btn quiet" type="button" onClick={loginDemo} disabled={busy}>
-              Coba akun demo
-            </button>
-          </div>
+          {googleEnabled && (
+            <a className="btn secondary block google-login" href="/api/auth/google/start">
+              <UserRound size={17} aria-hidden="true" /> Masuk dengan Google
+            </a>
+          )}
 
           <p className="switch">
             {isLogin ? 'Belum punya akun?' : 'Sudah punya akun?'}{' '}

@@ -154,6 +154,7 @@ export function Field({
   error,
   htmlFor,
   group,
+  inline,
   children,
 }: {
   label: string
@@ -161,9 +162,10 @@ export function Field({
   error?: string
   htmlFor?: string
   group?: boolean
+  inline?: boolean
   children: ReactNode
 }) {
-  const cls = 'field' + (error ? ' has-error' : '')
+  const cls = 'field' + (error ? ' has-error' : '') + (inline ? ' field-with-action' : '')
   const foot = error ? (
     <span className="field-error" role="alert">
       {error}
@@ -175,7 +177,7 @@ export function Field({
     return (
       <div className={cls} role="group" aria-label={label}>
         <span className="field-label">{label}</span>
-        {children}
+        <div className="field-control">{children}</div>
         {foot}
       </div>
     )
@@ -185,14 +187,14 @@ export function Field({
         <label className="field-label" htmlFor={htmlFor}>
           {label}
         </label>
-        {children}
+        <div className="field-control">{children}</div>
         {foot}
       </div>
     )
   return (
     <label className={cls}>
       <span className="field-label">{label}</span>
-      {children}
+      <div className="field-control">{children}</div>
       {foot}
     </label>
   )

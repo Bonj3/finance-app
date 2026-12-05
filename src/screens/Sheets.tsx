@@ -1,19 +1,21 @@
 import { useMemo, useState } from 'react'
 import { Check } from 'lucide-react'
-import { EXPENSE_CATS, INCOME_CATS, TxType, monthLabel, rp, useStore, ymd } from '../lib'
-import { computeMetrics } from '../engine'
+import { EXPENSE_CATS, INCOME_CATS, TxType, monthLabel, monthKey, rp, useStore, ymd } from '../lib'
+import { computeMetrics, groupByMonth } from '../engine'
 import { CatIcon, Field, MoneyInput, Sheet, TxRow } from '../ui'
 
 type P = { onClose: () => void }
 
 export function AddTxSheet({ onClose }: P) {
-  const { addTx } = useStore()
+  const { s, addTx } = useStore()
   const [type, setType] = useState<TxType>('expense')
   const [amount, setAmount] = useState(0)
   const [category, setCategory] = useState('makan')
   const [date, setDate] = useState(ymd(new Date()))
   const [note, setNote] = useState('')
   const cats = type === 'expense' ? EXPENSE_CATS : INCOME_CATS
+  const monthTxs = groupByMonth(s.txs).get(monthKey(new Date())) ?? []
+  const amountRecordedThisMonth = monthTxs.reduce((sum, tx) => sum + tx.amount, 0)
 
   const switchType = (t: TxType) => {
     setType(t)
@@ -35,6 +37,7 @@ export function AddTxSheet({ onClose }: P) {
         </button>
       </div>
       <MoneyInput big autoFocus value={amount} onChange={setAmount} />
+      <p className="tx-month-recorded">Bulan ini sudah tercatat {rp(amountRecordedThisMonth)}</p>
       <div className="cat-grid">
         {cats.map((c) => (
           <button key={c.id} className={'cat-btn' + (category === c.id ? ' on' : '')} aria-pressed={category === c.id} onClick={() => setCategory(c.id)}>
@@ -84,7 +87,7 @@ export function BudgetSheet({ onClose }: P) {
         </p>
       )}
       <div className="two">
-        <button className="btn quiet" onClick={() => save(0)} disabled={!s.profile.budget}>
+        <button className="btn secondary" onClick={() => save(0)} disabled={!s.profile.budget}>
           Hapus anggaran
         </button>
         <button className="btn primary" onClick={() => save(v)}>
@@ -144,7 +147,7 @@ export function PlusSheet({ onClose }: P) {
       </ul>
       <p className="hint-box">Pembayaran belum terhubung di versi ini. Tombol di bawah hanya mensimulasikan status langganan, tanpa biaya.</p>
       {plus ? (
-        <button className="btn quiet block" onClick={() => setPlan('free')}>
+        <button className="btn secondary block" onClick={() => setPlan('free')}>
           Kembali ke paket Gratis
         </button>
       ) : (

@@ -32,6 +32,8 @@ import StatsScreen from './screens/Stats'
 import DiagnosisScreen from './screens/Diagnosis'
 import MissionsScreen from './screens/Missions'
 import ProfileScreen from './screens/Profile'
+import DataPrivacyScreen from './screens/DataPrivacy'
+import AdminMetricsScreen from './screens/AdminMetrics'
 import { AddTxSheet, BudgetSheet, PlusSheet, TxListSheet } from './screens/Sheets'
 
 const NAV: { tab: Tab; label: string; Icon: typeof House }[] = [
@@ -83,13 +85,7 @@ export default function App() {
     [navigate]
   )
 
-  const checkingView = (
-    <div className="app">
-      <div className="screen auth-loading">
-        <p className="fine">Memeriksa sesi masuk...</p>
-      </div>
-    </div>
-  )
+  const checkingView = <div className="app"><LoadingView label="SESI KAMU" title="Memeriksa sesi masuk" description="Sebentar, kami sedang menyiapkan halamanmu." /></div>
 
   return (
     <Routes>
@@ -178,6 +174,7 @@ export default function App() {
           )
         }
       />
+      <Route path="/admin/metrics" element={checking ? checkingView : !user ? <Navigate to="/masuk" replace /> : <div className="app"><AdminMetricsScreen /></div>} />
       <Route
         path="*"
         element={
@@ -187,6 +184,22 @@ export default function App() {
         }
       />
     </Routes>
+  )
+}
+
+function LoadingView({ label, title, description }: { label: string; title: string; description: string }) {
+  return (
+    <div className="screen auth-loading auth-checking" role="status" aria-live="polite">
+      <section className="loading-card">
+        <div className="loading-brand"><span className="loading-brand-mark"><Mark size={22} /></span><span>Ascent</span></div>
+        <div className="loading-visual" aria-hidden="true"><span className="loading-ring" /><span className="loading-center"><Mark size={32} /></span></div>
+        <span className="loading-kicker">{label}</span>
+        <h1>{title}</h1>
+        <p>{description}</p>
+        <div className="loading-dots" aria-hidden="true"><i /><i /><i /></div>
+        <span className="sr-only">{title}...</span>
+      </section>
+    </div>
   )
 }
 
@@ -216,6 +229,7 @@ function Session({
   })
   const profileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const generatingWeekRef = useRef(false)
+  const reassessingRef = useRef(false)
 
   const reloadState = useCallback(async () => {
     setLoading(true)
@@ -240,7 +254,7 @@ function Session({
 
   // Susun misi minggu ini dari server begitu diagnosis tersedia (juga setelah reassessment).
   useEffect(() => {
-    if (loading || loadErr) return
+    if (loading || loadErr || reassessingRef.current) return
     if (!s.onboarded || s.profile.plan !== 'plus' || s.week || generatingWeekRef.current) return
     generatingWeekRef.current = true
     apiJson<{ week: State['week'] }>('/api/week/generate', { method: 'POST' })
@@ -257,12 +271,13 @@ function Session({
   const clearSyncError = useCallback(() => setSyncError(null), [])
 
   const flushProfile = useCallback(async (onboarded: boolean, profile: Profile): Promise<boolean> => {
-    const res = await apiJson<{ onboarded: boolean; profile: Profile }>('/api/profile', {
+    const res = await apiJson<{ onboarded: boolean; profile: Profile; primaryMission?: State['primaryMission'] }>('/api/profile', {
       method: 'PUT',
       body: JSON.stringify({ onboarded, profile }),
     })
     if (res.ok && res.data) {
       confirmedProfileRef.current = { onboarded: res.data.onboarded, profile: res.data.profile }
+      if (res.data.primaryMission) setS((x) => ({ ...x, primaryMission: res.data!.primaryMission }))
       return true
     }
     const prev = confirmedProfileRef.current
@@ -365,7 +380,7 @@ function Session({
     return false
   }, [])
 
-  const patchMission = useCallback(async (id: string, patch: { done?: boolean; result?: Mission['result'] | null }) => {
+  const patchMission = useCallback(async (id: string, patch: { done?: boolean; result?: Mission['result'] | null; actualAmount?: number }) => {
     const prevWeek = stateRef.current.week
     if (!prevWeek) return
     setSyncError(null)
@@ -405,28 +420,32 @@ function Session({
             }
           : x
       )
+      if (patch.done || patch.actualAmount !== undefined) await reloadState()
       return
     }
     setS((x) => ({ ...x, week: prevWeek }))
     setSyncError(res.message || 'Gagal memperbarui misi di server. Perubahan dibatalkan.')
-  }, [])
+  }, [reloadState])
 
   const closeWeek = useCallback(async (): Promise<boolean> => {
     const prev = stateRef.current
     if (!prev.week) return false
+    reassessingRef.current = true
     setSyncError(null)
     const optimistic = reassess(prev)
     setS(optimistic)
 
-    const res = await apiJson<{ evidence: State['evidence']; history: State['history']; week: null }>(
-      '/api/week/reassess',
+    const res = await apiJson<{ evidence: State['evidence']; history: State['history']; week: State['week']; primaryMission: State['primaryMission'] }>(
+      '/api/reassess',
       { method: 'POST' }
     )
     if (res.ok && res.data) {
-      setS((x) => ({ ...x, evidence: res.data!.evidence, history: res.data!.history, week: null }))
+      setS((x) => ({ ...x, evidence: res.data!.evidence, history: res.data!.history, week: res.data!.week, primaryMission: res.data!.primaryMission }))
+      reassessingRef.current = false
       return true
     }
     setS(prev)
+    reassessingRef.current = false
     setSyncError(res.message || 'Gagal menutup minggu di server. Perubahan dibatalkan.')
     return false
   }, [])
@@ -529,11 +548,7 @@ function Session({
   const close = useCallback(() => setSheet(null), [])
 
   if (loading) {
-    return (
-      <div className="screen auth-loading">
-        <p className="fine">Memuat data keuanganmu...</p>
-      </div>
-    )
+    return <LoadingView label="DATA AKUN" title="Memuat data keuanganmu" description="Sebentar, kami sedang menyiapkan ringkasan keuanganmu." />
   }
 
   if (loadErr) {
@@ -543,7 +558,7 @@ function Session({
           <h1 className="card-title">Gagal memuat data</h1>
           <p>{loadErr}</p>
           <div className="two">
-            <button className="btn quiet" onClick={onLogout}>
+            <button className="btn secondary" onClick={onLogout}>
               Keluar
             </button>
             <button className="btn primary" onClick={reloadState}>
@@ -634,6 +649,7 @@ function Session({
             {tab === 'diagnosis' && <DiagnosisScreen />}
             {tab === 'missions' && <MissionsScreen />}
             {tab === 'profile' && <ProfileScreen />}
+            {tab === 'privacy' && <DataPrivacyScreen />}
           </div>
 
           {sheet === 'add' && <AddTxSheet onClose={close} />}
@@ -646,7 +662,7 @@ function Session({
   )
 }
 
-function NavBtn({ label, Icon, active, onClick }: { label: string; Icon: typeof House; active: boolean; onClick: () => void }) {
+function NavBtn({ tab, label, Icon, active, onClick }: { tab: Tab; label: string; Icon: typeof House; active: boolean; onClick: () => void }) {
   return (
     <button className={'nav-btn' + (active ? ' active' : '')} title={label} aria-current={active ? 'page' : undefined} onClick={onClick}>
       <Icon size={20} strokeWidth={1.8} />

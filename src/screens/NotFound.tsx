@@ -16,7 +16,7 @@ export default function NotFound({ loggedIn }: { loggedIn: boolean }) {
               Kembali ke beranda
             </Link>
             {loggedIn && (
-              <Link className="btn quiet" to="/app">
+              <Link className="btn secondary" to="/app">
                 Buka aplikasi
               </Link>
             )}

@@ -22,7 +22,7 @@ const FAQS = [
   },
   {
     q: 'Bagaimana kalau AI memberikan angka yang mengarang atau menjanjikan hasil?',
-    a: 'Setiap keluaran AI melewati validator otomatis di aplikasi sebelum tampil. Jika ada angka di luar datamu atau kalimat yang menjanjikan hasil pasti, bagian itu ditolak dan diganti versi aman dari rule engine.',
+    a: 'Setiap keluaran AI melewati validator otomatis di aplikasi sebelum tampil. Jika ada angka di luar datamu atau kalimat yang menjanjikan hasil pasti, bagian itu ditolak dan diganti dugaan awal berdasarkan aturan.',
   },
   {
     q: 'Apa bedanya hambatan utama dengan misi mingguan?',
@@ -112,10 +112,10 @@ export default function Faq() {
           <div className="card pub-disclaimer-box">
             <p>Masih ingin melihat detail cara perhitungan atau keamanannya?</p>
             <div className="pub-hero-cta">
-              <Link className="btn quiet" to="/cara-kerja">
+              <Link className="btn secondary" to="/cara-kerja">
                 Lihat cara kerja
               </Link>
-              <Link className="btn quiet" to="/keamanan">
+              <Link className="btn secondary" to="/keamanan">
                 Lihat keamanan
               </Link>
               <Link className="btn primary" to="/daftar">

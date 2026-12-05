@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { Hypothesis } from './engine'
 import type { ScoreSnapshot } from './score'
+import type { MissionMetric, MissionTrack } from './mission'
 import type { Report } from './validator'
 
 export type TxType = 'income' | 'expense'
@@ -38,10 +39,26 @@ export interface Mission {
   detail: string
   done: boolean
   result?: 'support' | 'against' | 'unclear'
+  actionMetric?: MissionMetric
+  plannedAmount?: number | null
+  actualAmount?: number | null
 }
 export interface Week {
   start: string
   missions: Mission[]
+}
+export interface PrimaryMission {
+  id: string
+  bottleneckId: string
+  track: MissionTrack
+  objective: string
+  metricKey: MissionMetric
+  startValue: number
+  currentValue: number
+  targetValue: number
+  deadline: string
+  progress: number
+  status: 'active' | 'done' | 'replaced'
 }
 
 /** Hasil analisis AI terakhir yang sudah melewati validator. `sig` menandai data yang dipakai saat itu. */
@@ -56,6 +73,7 @@ export interface AiResult {
 
 export interface State {
   onboarded: boolean
+  accountCreatedAt?: string | null
   profile: Profile
   txs: Tx[]
   week: Week | null
@@ -63,6 +81,7 @@ export interface State {
   evidence: Partial<Record<HypId, number>>
   ai: AiResult | null
   scores?: ScoreSnapshot[]
+  primaryMission?: PrimaryMission | null
 }
 
 export const emptyState: State = {
@@ -137,6 +156,13 @@ export const parseYmd = (s: string) => {
   const [y, m, d] = s.split('-').map(Number)
   return new Date(y, m - 1, d || 1)
 }
+export const formatIdDate = (s: string) => parseYmd(s).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+export const formatIdDateRange = (start: string, end: string) => {
+  const a = parseYmd(start), b = parseYmd(end)
+  const dayMonth = (d: Date) => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+  const year = b.toLocaleDateString('id-ID', { year: 'numeric' })
+  return `${dayMonth(a)} – ${dayMonth(b)} ${year}`
+}
 export const monthLabel = (key: string, long = false) =>
   parseYmd(key + '-01').toLocaleDateString('id-ID', long ? { month: 'long', year: 'numeric' } : { month: 'short' })
 export const dayLabel = (s: string) =>
@@ -163,13 +189,13 @@ export interface Store {
   addTx: (tx: Omit<Tx, 'id'>) => Promise<boolean>
   updateTx: (tx: Tx) => Promise<boolean>
   deleteTx: (id: string) => Promise<boolean>
-  patchMission: (id: string, patch: { done?: boolean; result?: Mission['result'] | null }) => Promise<void>
+  patchMission: (id: string, patch: { done?: boolean; result?: Mission['result'] | null; actualAmount?: number }) => Promise<void>
   closeWeek: () => Promise<boolean>
   saveAiResult: (ai: AiResult) => Promise<boolean>
   revokeAi: () => Promise<void>
   resetDemo: () => Promise<void>
 }
-export type Tab = 'home' | 'stats' | 'diagnosis' | 'missions' | 'profile'
+export type Tab = 'home' | 'stats' | 'diagnosis' | 'missions' | 'profile' | 'privacy'
 export type SheetName = 'add' | 'budget' | 'txs' | 'plus' | null
 export const StoreCtx = createContext<Store>(null as unknown as Store)
 export const useStore = () => useContext(StoreCtx)

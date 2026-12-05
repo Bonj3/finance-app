@@ -78,21 +78,22 @@ export function currentHypotheses(s: State, m: Metrics, primary?: Bottleneck) {
   return fresh ? { hyps: s.ai.hyps, ai: s.ai, stale: false } : { hyps: base, ai: null, stale: true }
 }
 
-export type AiErrorCode = 'no_key' | 'auth' | 'rate' | 'refusal' | 'network' | 'upstream' | 'bad_request' | 'offline'
+export type AiErrorCode = 'no_key' | 'auth' | 'rate' | 'refusal' | 'network' | 'upstream' | 'bad_request' | 'offline' | 'consent'
 export class AiError extends Error {
   constructor(public code: AiErrorCode) {
     super(code)
   }
 }
 export const AI_ERRORS: Record<AiErrorCode, string> = {
-  no_key: 'Server belum punya kunci API. Isi ANTHROPIC_API_KEY di file .env.local, lalu jalankan ulang servernya.',
-  auth: 'Kunci API ditolak. Periksa ANTHROPIC_API_KEY di .env.local.',
+  no_key: 'Server belum punya kunci API. Isi XAI_API_KEY di file .env.local, lalu jalankan ulang servernya.',
+  auth: 'Kunci API ditolak. Periksa XAI_API_KEY di .env.local.',
   rate: 'Layanan AI sedang penuh. Coba lagi sebentar lagi.',
-  refusal: 'AI menolak menyusun analisis untuk data ini. Hipotesis rule engine tetap berlaku.',
+  refusal: 'AI belum bisa menyusun analisis untuk data ini. Dugaan awal berdasarkan aturan tetap tersedia.',
   network: 'Server tidak bisa menghubungi layanan AI. Periksa koneksi internet.',
   upstream: 'Layanan AI bermasalah. Coba lagi nanti.',
   bad_request: 'Data yang dikirim tidak diterima server.',
   offline: 'Server analisis tidak terjangkau. Fitur ini butuh aplikasi dijalankan lewat npm run dev atau npm run preview.',
+  consent: 'Izin analisis AI belum aktif. Setujui permintaan atau aktifkan lewat Data & Privasi.',
 }
 
 export async function runAi(s: State, m: Metrics, primary: Bottleneck): Promise<AiResult> {
@@ -107,7 +108,7 @@ export async function runAi(s: State, m: Metrics, primary: Bottleneck): Promise<
   }
   const body = await res.json().catch(() => null)
   if (!res.ok || !body || !Array.isArray(body.hypotheses)) {
-    const code = body?.error as AiErrorCode | undefined
+    const code = body?.error === 'consent_required' ? 'consent' : body?.error as AiErrorCode | undefined
     throw new AiError(code && code in AI_ERRORS ? code : res.status === 404 ? 'offline' : 'upstream')
   }
 

@@ -3,6 +3,9 @@ import { z } from 'zod'
 import { requireAuth } from '../auth'
 import { getPool } from '../db/pool'
 import { mapProfileRow } from './state'
+import { upsertSnapshot } from '../score-snapshots'
+import { ensurePrimaryMission } from '../primary-missions'
+import { loadUserState } from './state'
 
 const money = z.number().finite().min(0)
 const HypIdEnum = z.enum(['skill', 'access', 'time', 'habit', 'leak', 'debt'])
@@ -133,7 +136,16 @@ profileRouter.put('/', async (req, res) => {
       ]
     )
 
-    res.status(200).json(mapProfileRow(rows[0]))
+    const mapped = mapProfileRow(rows[0])
+    if (!cur.onboarded && nextOnboarded) {
+      await pool.query(`INSERT INTO events (user_id,event_name,payload) VALUES ($1,'onboarding_done',$2::jsonb)`, [userId, JSON.stringify({ completed: true })])
+    }
+    let primaryMission = null
+    if (nextOnboarded) {
+      await upsertSnapshot(userId)
+      primaryMission = await ensurePrimaryMission(pool, userId, await loadUserState(pool, userId))
+    }
+    res.status(200).json({ ...mapped, primaryMission })
   } catch (err) {
     console.error('[ascent] PUT /api/profile', err)
     res.status(500).json({ error: 'internal' })

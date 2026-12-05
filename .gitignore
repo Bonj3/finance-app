@@ -15,8 +15,9 @@ build/
 *.p12
 *.pfx
 
+# Materi iklan (disimpan lokal, tidak masuk git)
+iklan-ascent/
 # Rendered ad video (jangan diupload)
-iklan-ascent/out/
 *.mp4
 *.mov
 *.webm

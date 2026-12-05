@@ -5,6 +5,7 @@ import { requireAuth } from '../auth'
 import { getPool } from '../db/pool'
 import { emptyState, type AiResult, type HypId, type Mission, type Profile, type State, type Tx, type Week } from '../../src/lib'
 import { demoState } from '../../src/seed'
+import { getPrimaryMission } from '../primary-missions'
 
 type Queryable = Pick<Pool | PoolClient, 'query'>
 
@@ -44,6 +45,10 @@ interface MissionRow {
   done: boolean
   result: Mission['result'] | null
   is_current: boolean
+  action_metric: Mission['actionMetric'] | null
+  planned_amount: number | null
+  actual_amount: number | null
+  primary_mission_id: string | null
 }
 
 interface AiRow {
@@ -54,6 +59,7 @@ interface AiRow {
   hyps: AiResult['hyps']
   report: AiResult['report']
 }
+interface UserCreatedRow { created_at: Date | string }
 
 export function mapProfileRow(row: ProfileRow | undefined): {
   onboarded: boolean
@@ -103,6 +109,9 @@ export function mapMissionRow(row: MissionRow): Mission {
     detail: row.detail,
     done: row.done,
     ...(row.result ? { result: row.result } : {}),
+    ...(row.action_metric ? { actionMetric: row.action_metric } : {}),
+    ...(row.planned_amount !== null && row.planned_amount !== undefined ? { plannedAmount: Number(row.planned_amount) } : {}),
+    ...(row.actual_amount !== null && row.actual_amount !== undefined ? { actualAmount: Number(row.actual_amount) } : {}),
   }
 }
 
@@ -137,7 +146,7 @@ export async function loadUserState(db: Queryable, userId: string): Promise<Stat
     )
   const qMission = () =>
     db.query<MissionRow>(
-      `SELECT id, to_char(week_start, 'YYYY-MM-DD') AS week_start, hyp_id, kind, title, detail, done, result, is_current
+      `SELECT id, to_char(week_start, 'YYYY-MM-DD') AS week_start, hyp_id, kind, title, detail, done, result, is_current, action_metric, planned_amount, actual_amount, primary_mission_id
        FROM missions
        WHERE user_id = $1
        ORDER BY week_start ASC, created_at ASC`,
@@ -152,11 +161,13 @@ export async function loadUserState(db: Queryable, userId: string): Promise<Stat
        LIMIT 1`,
       [userId]
     )
+  const qScores = () => db.query<any>(`SELECT id, to_char(snap_date, 'YYYY-MM-DD') snap_date, score, bottleneck_id, income, expense, cashflow, net_worth, emergency_months, basis, basis_months, breakdown, recorded_at FROM score_snapshots WHERE user_id = $1 ORDER BY snap_date ASC`, [userId])
+  const qUserCreated = () => db.query<UserCreatedRow>('SELECT created_at FROM users WHERE id = $1', [userId])
 
   const isPool = 'totalCount' in db
-  const [profRes, txRes, missionRes, aiRes] = isPool
-    ? await Promise.all([qProf(), qTx(), qMission(), qAi()])
-    : [await qProf(), await qTx(), await qMission(), await qAi()]
+  const [profRes, txRes, missionRes, aiRes, scoreRes, userRes] = isPool
+    ? await Promise.all([qProf(), qTx(), qMission(), qAi(), qScores(), qUserCreated()])
+    : [await qProf(), await qTx(), await qMission(), await qAi(), await qScores(), await qUserCreated()]
 
   const { onboarded, profile, evidence } = mapProfileRow(profRes.rows[0])
   const txs = txRes.rows.map(mapTxRow)
@@ -180,7 +191,11 @@ export async function loadUserState(db: Queryable, userId: string): Promise<Stat
       }
     : null
 
-  return { onboarded, profile, txs, week, history, evidence, ai }
+  const scores = scoreRes.rows.map((r: any) => ({ id: r.id, snapDate: r.snap_date, score: Number(r.score), bottleneckId: r.bottleneck_id, income: Number(r.income), expense: Number(r.expense), cashflow: Number(r.cashflow), netWorth: Number(r.net_worth), emergencyMonths: Number(r.emergency_months), basis: Number(r.basis) as 0 | 1 | 2 | 3, basisMonths: Number(r.basis_months), breakdown: typeof r.breakdown === 'string' ? JSON.parse(r.breakdown) : r.breakdown, recordedAt: r.recorded_at instanceof Date ? r.recorded_at.toISOString() : String(r.recorded_at) }))
+  const primaryMission = await getPrimaryMission(db, userId, { onboarded, profile, txs, week, history, evidence, ai, scores })
+  const createdAt = userRes.rows[0]?.created_at
+  const accountCreatedAt = createdAt instanceof Date ? createdAt.toISOString() : createdAt ? new Date(createdAt).toISOString() : null
+  return { onboarded, accountCreatedAt, profile, txs, week, history, evidence, ai, scores, primaryMission }
 }
 
 const SaveAiSchema = z.object({

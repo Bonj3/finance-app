@@ -9,6 +9,7 @@ import { missionsRouter } from './routes/missions'
 import { profileRouter } from './routes/profile'
 import { stateRouter } from './routes/state'
 import { transactionsRouter } from './routes/transactions'
+import { adminRouter } from './routes/admin'
 
 export function createApp() {
   loadServerEnv()
@@ -48,6 +49,7 @@ export function createApp() {
   app.use('/api', stateRouter)
   app.use('/api', missionsRouter)
   app.use('/api/hypotheses', hypothesesRouter)
+  app.use('/api/admin', adminRouter)
 
   return app
 }

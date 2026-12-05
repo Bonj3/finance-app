@@ -90,6 +90,7 @@ export default function PublicLayout({
           </Link>
 
           <div className="pub-links">
+            <Link to="/">Beranda</Link>
             <Link to="/cara-kerja">Cara kerja</Link>
             <Link to="/keamanan">Keamanan</Link>
             <Link to="/faq">FAQ</Link>
@@ -146,6 +147,9 @@ export default function PublicLayout({
               </button>
             </div>
             <div className="pub-drawer-links">
+              <Link to="/" onClick={() => setMenuOpen(false)}>
+                Beranda
+              </Link>
               <Link to="/cara-kerja" onClick={() => setMenuOpen(false)}>
                 Cara kerja
               </Link>
@@ -161,7 +165,7 @@ export default function PublicLayout({
                 </Link>
               ) : (
                 <>
-                  <Link className="btn quiet block" to="/masuk" onClick={() => setMenuOpen(false)}>
+                  <Link className="btn secondary block" to="/masuk" onClick={() => setMenuOpen(false)}>
                     Masuk
                   </Link>
                   <Link className="pub-cta block" to="/daftar" onClick={() => setMenuOpen(false)}>

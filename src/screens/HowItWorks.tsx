@@ -5,6 +5,8 @@ import { pct, rp } from '../lib'
 import { usePageMeta } from '../meta'
 import { SCORE_DIMENSIONS, computeScore } from '../score'
 import { demoState } from '../seed'
+import { computeMetrics, detectBottlenecks } from '../engine'
+import { BOTTLENECK_COPY } from '../bottleneck-copy'
 
 const FLOW = [
   {
@@ -32,7 +34,7 @@ const FLOW = [
   },
   {
     step: '03',
-    title: 'Mission',
+    title: 'Misi',
     desc: 'Menyusun maksimal tiga aksi mingguan kecil untuk menguji dugaan akar masalah.',
     svg: (
       <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
@@ -89,7 +91,8 @@ export default function HowItWorks() {
   const sample = useMemo(() => {
     const state = demoState(sampleRefDate)
     const score = computeScore(state, undefined, sampleRefDate)
-    return { state, score }
+    const bottleneck = detectBottlenecks(computeMetrics(state))[0]
+    return { state, score, bottleneck: bottleneck ? BOTTLENECK_COPY[bottleneck.id] : null }
   }, [sampleRefDate])
 
   const totalWeight = SCORE_DIMENSIONS.reduce((sum, d) => sum + d.weight, 0)
@@ -190,6 +193,7 @@ export default function HowItWorks() {
               Input contoh: rata-rata pemasukan {rp(sample.score.metrics.income)}/bulan, pengeluaran pokok {rp(sample.score.metrics.essential)}/bulan, cicilan{' '}
               {rp(sample.score.metrics.debtPayment)}/bulan, tabungan {rp(sample.state.profile.assets)}, sisa utang {rp(sample.state.profile.debts)}.
             </p>
+            {sample.bottleneck && <p>Hambatan contoh: <b>{sample.bottleneck.title}</b> · dimensi {sample.bottleneck.dimension} · misi “{sample.bottleneck.missionTitle}”.</p>}
             <div className="pub-dim-grid">
               {SCORE_DIMENSIONS.map((d) => {
                 const sub = sample.score.breakdown[d.id]

@@ -18,9 +18,10 @@ Dokumen ini menjadi rujukan pemetaan antara tabel database Postgres (migrasi `00
 | `users` | Akun autentikasi | `email` wajib huruf kecil (`email_lowercase`: `email = lower(email)`). |
 | `sessions` | Sesi login server | `token_hash` unik, `user_id` FK `ON DELETE CASCADE`. |
 | `profiles` | `State.onboarded` + `State.profile` + `State.evidence` | 1 baris per user (`user_id` `UNIQUE`). Kolom `evidence` bertipe `jsonb` (`Partial<Record<HypId, number>>`). |
-| `transactions` | `State.txs` (`Tx[]`) | `amount` bertipe `bigint`, `tx_date` bertipe `date` (`YYYY-MM-DD`). |
+| `transactions` | `State.txs` (`Tx[]`) | `amount` bertipe `bigint`, `tx_date` bertipe `date` (`YYYY-MM-DD`). Ringkasan bulanan dibaca melalui view `monthly_summary` dan bulan kalender dihitung dalam zona `Asia/Jakarta`. |
+| `monthly_summary` (view) | Rekap aliran bulanan | Satu baris per `user_id` dan bulan: `income`, `essential`, `non_essential`, `record_days`, `is_complete`. Lengkap berarti bulan kalender sudah lewat dan memiliki minimal 14 hari transaksi berbeda. Tidak membuat tabel baru. |
 | `missions` | `State.week` & `State.history` (`Week` / `Mission[]`) | `is_current = true` → `State.week.missions`; `is_current = false` dikelompokkan per `week_start` → `State.history`. Mendukung `primary_mission_id` (`ON DELETE SET NULL`). |
-| `primary_missions` | Mission utama (tujuan terukur) | Maksimal 1 baris `status = 'active'` per `user_id` (`idx_primary_missions_one_active`). |
+| `primary_missions` | Mission utama (tujuan terukur) | Maksimal 1 baris `status = 'active'` per `user_id` (`idx_primary_missions_one_active`). `track` menentukan lintasan `dana_darurat`, `naikkan_penghasilan`, atau `rem_pengeluaran`; baseline pendapatan/kebutuhan berasal dari `computeMetrics()`. |
 | `score_snapshots` | Riwayat skor keuangan | Maksimal 1 snapshot per user per hari WIB (`snap_date`, default `(now() AT TIME ZONE 'Asia/Jakarta')::date`, unique `(user_id, snap_date)`). |
 | `ai_outputs` | `State.ai` (`AiResult \| null`) | Menyimpan `sig`, `model`, `note`, `hyps` (`jsonb`), `report` (`jsonb`), `generated_at`. |
 | `events` | Log aktivitas/event server | Audit event per `user_id` (`event_name`, `payload` `jsonb`). |
@@ -82,13 +83,16 @@ Dokumen ini menjadi rujukan pemetaan antara tabel database Postgres (migrasi `00
 | `id` | `uuid` | Primary key |
 | `user_id` | `uuid` | FK `users(id) ON DELETE CASCADE` |
 | `bottleneck_id` | `text` | ID bottleneck target (`income_ceiling`, `negative_cashflow`, `debt`, `leak`, `emergency`, `healthy`) |
+| `track` | `text` | Lintasan aktif (`dana_darurat`, `naikkan_penghasilan`, `rem_pengeluaran`); default lama dipetakan dari bottleneck saat migrasi 007. |
 | `objective` | `text` | Rumusan tujuan utama untuk user |
-| `metric_key` | `text` | Kunci metrik yang dipantau (mis. `cashflow`, `emergencyMonths`, `debtRatio`) |
+| `metric_key` | `text` | Kunci metrik otomatis: `emergency_months`, `monthly_income`, atau `non_essential_share`. |
 | `start_value` | `numeric` | Nilai metrik saat mission dimulai |
 | `target_value` | `numeric` | Target metrik yang ingin dicapai |
 | `deadline` | `date` | Batas tanggal target (`YYYY-MM-DD`) |
 | `status` | `text` (`active\|done\|replaced`) | Partial unique index pada `(user_id) WHERE status = 'active'` |
 | `completed_at` | `timestamptz \| null` | Waktu target tercapai |
+
+Pemetaan rekomendasi lintasan: `emergency`/`debt`/`healthy` → `dana_darurat`, `income_ceiling` → `naikkan_penghasilan`, serta `leak`/`negative_cashflow` → `rem_pengeluaran`. Pilihan lintasan tersimpan di `primary_missions.track`. Koreksi metrik mentah lama tidak dipakai; progres dibaca ulang dari metrik dan baseline terbaru.
 
 ### 5. `score_snapshots` → Riwayat Skor & Bentuk JSON `breakdown`
 
@@ -102,6 +106,8 @@ Dokumen ini menjadi rujukan pemetaan antara tabel database Postgres (migrasi `00
 | `cashflow` | `bigint` | Arus kas (`income - expense`) |
 | `net_worth` | `bigint` | Kekayaan bersih (`assets - debts`) |
 | `emergency_months` | `numeric(6,2)` | Kecukupan dana darurat (bulan) |
+| `basis` | `smallint` (`0..3`) | Tingkat dasar data: estimasi, estimasi + transaksi bulan berjalan, 1–2 bulan catatan, atau 3 bulan catatan. |
+| `basis_months` | `smallint` (`0..3`) | Jumlah bulan kalender selesai yang memenuhi minimal 14 hari catatan dan dipakai sebagai baseline. |
 | `breakdown` | `jsonb` | Rincian sub-skor + metrik dasar (format di bawah) |
 | `recorded_at` | `timestamptz` | Waktu pencatatan snapshot |
 
@@ -129,7 +135,13 @@ Bentuk JSON `score_snapshots.breakdown`:
     "maxSurplus": 0,
     "monthsToEF": 0,
     "incomeSources": 0,
-    "recordDays30": 0
+    "recordDays30": 0,
+    "basisLevel": 0,
+    "basisMonths": 0,
+    "currentMonthIncome": 0,
+    "currentMonthExpense": 0,
+    "currentMonthEssential": 0,
+    "currentMonthDays": 0
   }
 }
 ```

@@ -1,6 +1,7 @@
 import argon2 from 'argon2'
 import { demoState } from '../../src/seed'
 import { getPool } from './pool'
+import { upsertSnapshot } from '../score-snapshots'
 
 const DEMO_EMAIL = 'demo@ascent.id'
 const DEMO_PASSWORD = 'ascent123'
@@ -83,6 +84,7 @@ async function seedDemo() {
     }
 
     await client.query('COMMIT')
+    await upsertSnapshot(userId)
     console.log(`[seed:demo] Akun demo ${DEMO_EMAIL} siap (${state.txs.length} transaksi).`)
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})

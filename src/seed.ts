@@ -22,6 +22,7 @@ export function demoState(now = new Date()): State {
   }
   return {
     ...emptyState,
+    accountCreatedAt: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString(),
     onboarded: true,
     profile: {
       ...emptyState.profile,

@@ -12,6 +12,7 @@ import {
   mondayOf,
   monthKey,
   pct,
+  parseYmd,
   rp,
   uid,
   ymd,
@@ -20,6 +21,8 @@ import {
 export interface Metrics {
   hasData: boolean
   basis: string // penjelasan sumber angka
+  basisLevel: 0 | 1 | 2 | 3
+  basisMonths: number
   income: number
   expense: number
   essential: number
@@ -30,14 +33,28 @@ export interface Metrics {
   debtRatio: number
   emergencyMonths: number
   netWorth: number
+  assets: number
   maxSurplus: number
   monthsToEF: number // bulan menuju dana darurat 2 bulan dengan surplus maksimum
   incomeSources: number
   topNonEssential: { id: string; label: string; amount: number } | null
   recordDays30: number
+  currentMonthIncome: number
+  currentMonthExpense: number
+  currentMonthEssential: number
+  currentMonthDays: number
 }
 
 export const isEssential = (cat: string) => !!EXPENSE_CATS.find((c) => c.id === cat)?.essential
+export function jakartaDateKey(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((x) => x.type === type)?.value ?? '00'
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+export const jakartaDayOfMonth = (now = new Date()) => Number(jakartaDateKey(now).slice(8, 10))
+export const formatEmergencyMonths = (months: number) => months > 12
+  ? 'lebih dari 12 bulan'
+  : `${months.toLocaleString('id-ID', { maximumFractionDigits: 1 })} bulan`
 
 export function groupByMonth(txs: Tx[]) {
   const m = new Map<string, Tx[]>()
@@ -58,51 +75,47 @@ export function sumMonth(txs: Tx[] = []) {
 
 export function computeMetrics(s: State, now = new Date()): Metrics {
   const p = s.profile
-  const cur = monthKey(now)
+  const cur = jakartaDateKey(now).slice(0, 7)
   const byMonth = groupByMonth(s.txs)
-  // Bulan berjalan belum lengkap, jadi rata-rata memakai maksimal 3 bulan penuh terakhir.
-  const past = [...byMonth.keys()].filter((k) => k < cur).sort().slice(-3)
-  const months = past.length ? past : byMonth.has(cur) ? [cur] : []
+  const current = byMonth.get(cur) ?? []
+  const currentMonthIncome = current.filter((t) => t.type === 'income').reduce((sum, t) => sum + t.amount, 0)
+  const currentMonthExpense = current.filter((t) => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0)
+  const currentMonthEssential = current.filter((t) => t.type === 'expense' && isEssential(t.category)).reduce((sum, t) => sum + t.amount, 0)
+  const currentMonthDays = new Set(current.map((t) => t.date)).size
+  // Hanya bulan kalender yang sudah selesai dan tercatat pada setidaknya 14 hari.
+  const completed = [...byMonth.keys()].filter((k) => k < cur).sort().filter((k) => {
+    const days = new Set((byMonth.get(k) ?? []).map((t) => t.date)).size
+    return days >= 14
+  }).slice(-3)
 
-  let income = 0
-  let expense = 0
-  let essential = 0
-  let debtTx = 0
+  let income = 0, expense = 0, essentialFromHistory = 0, debtTx = 0
   const nonEss: Record<string, number> = {}
   const sources = new Set<string>()
-  for (const k of months)
-    for (const t of byMonth.get(k)!) {
-      if (t.type === 'income') {
-        income += t.amount
-        sources.add(t.category)
-      } else {
-        expense += t.amount
-        if (isEssential(t.category)) essential += t.amount
-        else nonEss[t.category] = (nonEss[t.category] ?? 0) + t.amount
-        if (t.category === 'cicilan') debtTx += t.amount
-      }
+  for (const k of completed) for (const t of byMonth.get(k) ?? []) {
+    if (t.type === 'income') { income += t.amount; sources.add(t.category) }
+    else {
+      expense += t.amount
+      if (isEssential(t.category)) essentialFromHistory += t.amount
+      else nonEss[t.category] = (nonEss[t.category] ?? 0) + t.amount
+      if (t.category === 'cicilan') debtTx += t.amount
     }
-  const n = months.length || 1
-  income /= n
-  expense /= n
-  essential /= n
-  debtTx /= n
-
-  let basis = ''
-  let hasData = months.length > 0
-  if (past.length) basis = `Rata-rata ${past.length} bulan penuh terakhir`
-  else if (hasData) basis = 'Bulan berjalan (belum genap sebulan)'
-  else if (p.estIncome > 0) {
-    // Belum ada transaksi: pakai estimasi dari onboarding.
-    hasData = true
-    income = p.estIncome
-    essential = p.estEssential
-    expense = p.estEssential
-    basis = 'Estimasi awal dari profil — catat transaksi agar lebih akurat'
   }
+  const n = completed.length || 1
+  income = completed.length ? income / n : p.estIncome
+  expense = completed.length ? expense / n : p.estEssential
+  let essential = completed.length ? essentialFromHistory / n : p.estEssential
+  essential = Math.max(essential, currentMonthEssential)
+  // Memastikan kebutuhan pokok yang terkumpul saat ini juga tercermin dalam arus kas baseline.
+  expense = Math.max(expense, essential)
+  debtTx = completed.length ? debtTx / n : p.debtPayment
+  for (const key of Object.keys(nonEss)) nonEss[key] /= n
 
+  const basisLevel: Metrics['basisLevel'] = completed.length >= 3 ? 3 : completed.length > 0 ? 2 : current.length ? 1 : 0
+  const basisMonths = completed.length
+  const basis = basisLevel >= 2 ? `Berdasarkan ${basisMonths} bulan catatan` : basisLevel === 1 ? 'Perkiraan dengan transaksi bulan ini terkumpul sejauh ini' : 'Perkiraan dari profil'
+  const hasData = s.txs.length > 0 || p.estIncome > 0 || p.estEssential > 0
   const top = Object.entries(nonEss).sort((a, b) => b[1] - a[1])[0]
-  const debtPayment = Math.max(p.debtPayment, debtTx)
+  const debtPayment = debtTx
   const cashflow = income - expense
   const maxSurplus = income - essential
   const efGap = Math.max(0, essential * 2 - p.assets)
@@ -111,6 +124,8 @@ export function computeMetrics(s: State, now = new Date()): Metrics {
   return {
     hasData,
     basis,
+    basisLevel,
+    basisMonths,
     income,
     expense,
     essential,
@@ -121,11 +136,16 @@ export function computeMetrics(s: State, now = new Date()): Metrics {
     debtRatio: income > 0 ? debtPayment / income : 0,
     emergencyMonths: essential > 0 ? p.assets / essential : 0,
     netWorth: p.assets - p.debts,
+    assets: p.assets,
     maxSurplus,
     monthsToEF: efGap === 0 ? 0 : maxSurplus > 0 ? efGap / maxSurplus : Infinity,
     incomeSources: sources.size,
-    topNonEssential: top ? { id: top[0], label: catOf(top[0]).label, amount: top[1] / n } : null,
+    topNonEssential: top ? { id: top[0], label: catOf(top[0]).label, amount: top[1] } : null,
     recordDays30: new Set(s.txs.filter((t) => t.date >= since).map((t) => t.date)).size,
+    currentMonthIncome,
+    currentMonthExpense,
+    currentMonthEssential,
+    currentMonthDays,
   }
 }
 
@@ -251,7 +271,7 @@ export interface Hypothesis {
 }
 export const confLabel = (c: number) => (c >= 65 ? 'Tinggi' : c >= 40 ? 'Sedang' : 'Rendah')
 
-export function buildHypotheses(s: State, m: Metrics, primary?: Bottleneck): Hypothesis[] {
+export function buildHypotheses(s: State, m: Metrics, primary?: Bottleneck, now = new Date()): Hypothesis[] {
   if (!primary) return []
   const p = s.profile
   const earning = primary.id === 'income_ceiling' || primary.id === 'healthy' || primary.id === 'emergency'
@@ -289,18 +309,22 @@ export function buildHypotheses(s: State, m: Metrics, primary?: Bottleneck): Hyp
 
   const done = s.history.flatMap((w) => w.missions)
   const rate = done.length ? done.filter((x) => x.done).length / done.length : null
-  let habit = m.recordDays30 < 8 ? 58 : m.recordDays30 < 15 ? 38 : 18
-  if (rate !== null) habit += rate < 0.5 ? 14 : -8
-  list.push({
-    id: 'habit',
-    title: 'Kebiasaan belum konsisten',
-    confidence: habit,
-    basis: [
-      `Kamu mencatat transaksi pada ${m.recordDays30} dari 30 hari terakhir.`,
-      ...(rate !== null ? [`Penyelesaian misi sebelumnya ${pct(rate)}.`] : []),
-    ],
-    unknowns: ['Apakah ada transaksi tunai/QRIS yang tidak tercatat.'],
-  })
+  const accountCreatedAt = s.accountCreatedAt ? Date.parse(s.accountCreatedAt) : Number.NaN
+  const accountOldEnough = Number.isFinite(accountCreatedAt) && now.getTime() - accountCreatedAt >= 7 * 24 * 60 * 60 * 1000
+  if (accountOldEnough && s.txs.length > 0) {
+    let habit = m.recordDays30 < 8 ? 58 : m.recordDays30 < 15 ? 38 : 18
+    if (rate !== null) habit += rate < 0.5 ? 14 : -8
+    list.push({
+      id: 'habit',
+      title: 'Kebiasaan belum konsisten',
+      confidence: habit,
+      basis: [
+        `Kamu mencatat transaksi pada ${m.recordDays30} dari 30 hari terakhir.`,
+        ...(rate !== null ? [`Penyelesaian misi sebelumnya ${pct(rate)}.`] : []),
+      ],
+      unknowns: ['Apakah ada transaksi tunai/QRIS yang tidak tercatat.'],
+    })
+  }
 
   if (m.topNonEssential && m.income > 0) {
     const share = m.nonEssential / m.income
@@ -392,8 +416,9 @@ export function reassess(s: State): State {
 
 export function monthlySeries(txs: Tx[], count: number, now = new Date()) {
   const by = groupByMonth(txs)
+  const jakartaNow = parseYmd(jakartaDateKey(now))
   return Array.from({ length: count }, (_, i) => {
-    const key = monthKey(addMonths(now, i - count + 1))
+    const key = monthKey(addMonths(jakartaNow, i - count + 1))
     return { key, ...sumMonth(by.get(key)) }
   })
 }
