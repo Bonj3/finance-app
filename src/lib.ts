@@ -26,7 +26,7 @@ export interface Profile {
   estIncome: number
   estEssential: number
   budget: number
-  plan: 'free' | 'plus'
+  plan: 'free' | 'plus' | 'pro'
   aiConsent: boolean // izin mengirim ringkasan data ke penyedia AI
 }
 
@@ -82,6 +82,7 @@ export interface State {
   ai: AiResult | null
   scores?: ScoreSnapshot[]
   primaryMission?: PrimaryMission | null
+  diagnosisUsed?: number
 }
 
 export const emptyState: State = {

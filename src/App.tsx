@@ -35,6 +35,7 @@ import ProfileScreen from './screens/Profile'
 import DataPrivacyScreen from './screens/DataPrivacy'
 import AdminMetricsScreen from './screens/AdminMetrics'
 import { AddTxSheet, BudgetSheet, PlusSheet, TxListSheet } from './screens/Sheets'
+import { planLimits } from './plans'
 
 const NAV: { tab: Tab; label: string; Icon: typeof House }[] = [
   { tab: 'home', label: 'Beranda', Icon: House },
@@ -255,7 +256,7 @@ function Session({
   // Susun misi minggu ini dari server begitu diagnosis tersedia (juga setelah reassessment).
   useEffect(() => {
     if (loading || loadErr || reassessingRef.current) return
-    if (!s.onboarded || s.profile.plan !== 'plus' || s.week || generatingWeekRef.current) return
+    if (!s.onboarded || !planLimits(s.profile.plan).weeklyMissions || s.week || generatingWeekRef.current) return
     generatingWeekRef.current = true
     apiJson<{ week: State['week'] }>('/api/week/generate', { method: 'POST' })
       .then((res) => {
@@ -290,12 +291,13 @@ function Session({
     async (patch: Partial<Profile>, opts?: { onboarded?: boolean; immediate?: boolean }): Promise<boolean> => {
       const cur = stateRef.current
       const nextOnboarded = opts?.onboarded ?? cur.onboarded
-      const nextProfile: Profile = { ...cur.profile, ...patch }
+      const { plan: _ignoredPlan, ...safePatch } = patch
+      const nextProfile: Profile = { ...cur.profile, ...safePatch }
       setSyncError(null)
       setS((x) => ({
         ...x,
         onboarded: opts?.onboarded ?? x.onboarded,
-        profile: { ...x.profile, ...patch },
+        profile: { ...x.profile, ...safePatch },
       }))
 
       if (profileTimerRef.current) {

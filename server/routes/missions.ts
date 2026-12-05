@@ -5,11 +5,13 @@ import { currentHypotheses } from '../../src/ai'
 import { computeMetrics, detectBottlenecks, generateWeek, reassess } from '../../src/engine'
 import { loadUserState, mapMissionRow } from './state'
 import { upsertSnapshot } from '../score-snapshots'
-import { ensurePrimaryMission, evaluatePrimaryMission, selectPrimaryMissionTrack } from '../primary-missions'
+import { ensurePrimaryMission, evaluatePrimaryMission, selectPrimaryMissionTrack, TrackLimitError } from '../primary-missions'
 import { z } from 'zod'
 import { createWeeklyMissionAction } from '../../src/mission-actions'
 import { metricAfterMissionAction } from '../../src/mission-actions'
 import type { MissionTrack } from '../../src/mission'
+import { planLimits } from '../../src/plans'
+import { hitPaywall } from '../events'
 
 const UuidParamSchema = z.string().uuid('ID misi harus berformat UUID.')
 
@@ -66,9 +68,15 @@ missionsRouter.post('/week/generate', async (req, res) => {
       return
     }
 
-    if (!state.onboarded || state.profile.plan !== 'plus') {
+    if (!planLimits(state.profile.plan).weeklyMissions) {
       await client.query('ROLLBACK')
-      res.status(400).json({ error: 'not_eligible' })
+      await hitPaywall(pool, userId, 'weekly_missions')
+      res.status(403).json({ error: 'plan_required' })
+      return
+    }
+    if (!state.onboarded) {
+      await client.query('ROLLBACK')
+      res.status(400).json({ error: 'not_onboarded' })
       return
     }
 
@@ -116,6 +124,12 @@ const reassessHandler = async (req: import('express').Request, res: import('expr
   try {
     await client.query('BEGIN')
     const state = await loadUserState(client, userId)
+    if (!planLimits(state.profile.plan).weeklyReassess) {
+      await client.query('ROLLBACK')
+      await hitPaywall(pool, userId, 'weekly_reassess')
+      res.status(403).json({ error: 'plan_required' })
+      return
+    }
     if (!state.week) {
       await client.query('ROLLBACK')
       res.status(400).json({ error: 'no_active_week' })
@@ -171,7 +185,18 @@ missionsRouter.patch('/primary-mission/track', async (req, res) => {
   try {
     await client.query('BEGIN')
     const state = await loadUserState(client, userId)
-    const primaryMission = await selectPrimaryMissionTrack(client, userId, state, parsed.data.track as MissionTrack)
+    let primaryMission
+    try {
+      primaryMission = await selectPrimaryMissionTrack(client, userId, state, parsed.data.track as MissionTrack)
+    } catch (err) {
+      if (err instanceof TrackLimitError) {
+        await client.query('ROLLBACK')
+        await hitPaywall(getPool(), userId, 'tracks')
+        res.status(409).json({ error: 'track_limit', message: 'Batas lintasan aktif untuk paketmu sudah tercapai.' })
+        return
+      }
+      throw err
+    }
     if (!primaryMission) { await client.query('ROLLBACK'); res.status(404).json({ error: 'not_found' }); return }
 
     const action = createWeeklyMissionAction(primaryMission, computeMetrics(state), new Date(), state.profile)

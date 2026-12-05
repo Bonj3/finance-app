@@ -6,6 +6,8 @@ import { getPool } from '../db/pool'
 import { emptyState, type AiResult, type HypId, type Mission, type Profile, type State, type Tx, type Week } from '../../src/lib'
 import { demoState } from '../../src/seed'
 import { getPrimaryMission } from '../primary-missions'
+import { countDiagnosisRuns, hitPaywall } from '../events'
+import { PLAN_PRICE_IDR, planLimits } from '../../src/plans'
 
 type Queryable = Pick<Pool | PoolClient, 'query'>
 
@@ -193,9 +195,10 @@ export async function loadUserState(db: Queryable, userId: string): Promise<Stat
 
   const scores = scoreRes.rows.map((r: any) => ({ id: r.id, snapDate: r.snap_date, score: Number(r.score), bottleneckId: r.bottleneck_id, income: Number(r.income), expense: Number(r.expense), cashflow: Number(r.cashflow), netWorth: Number(r.net_worth), emergencyMonths: Number(r.emergency_months), basis: Number(r.basis) as 0 | 1 | 2 | 3, basisMonths: Number(r.basis_months), breakdown: typeof r.breakdown === 'string' ? JSON.parse(r.breakdown) : r.breakdown, recordedAt: r.recorded_at instanceof Date ? r.recorded_at.toISOString() : String(r.recorded_at) }))
   const primaryMission = await getPrimaryMission(db, userId, { onboarded, profile, txs, week, history, evidence, ai, scores })
+  const diagnosisUsed = await countDiagnosisRuns(db, userId)
   const createdAt = userRes.rows[0]?.created_at
   const accountCreatedAt = createdAt instanceof Date ? createdAt.toISOString() : createdAt ? new Date(createdAt).toISOString() : null
-  return { onboarded, accountCreatedAt, profile, txs, week, history, evidence, ai, scores, primaryMission }
+  return { onboarded, accountCreatedAt, profile, txs, week, history, evidence, ai, scores, primaryMission, diagnosisUsed }
 }
 
 const SaveAiSchema = z.object({
@@ -239,7 +242,8 @@ stateRouter.get('/state', async (req, res) => {
 })
 
 stateRouter.post('/state/reset-demo', async (req, res) => {
-  if (req.user?.email !== 'demo@ascent.id') {
+  const email = req.user?.email
+  if (email !== 'demo@ascent.id' && email !== 'gratis@ascent.id') {
     res.status(403).json({ error: 'forbidden' })
     return
   }
@@ -249,6 +253,7 @@ stateRouter.post('/state/reset-demo', async (req, res) => {
   const client = await pool.connect()
   const state = demoState()
   const p = state.profile
+  const targetPlan = email === 'gratis@ascent.id' ? 'free' : 'plus'
 
   try {
     await client.query('BEGIN')
@@ -271,11 +276,24 @@ stateRouter.post('/state/reset-demo', async (req, res) => {
         p.estIncome,
         p.estEssential,
         p.budget,
-        p.plan,
+        targetPlan,
         p.aiConsent,
         JSON.stringify(state.evidence),
       ]
     )
+
+    await client.query(
+      `UPDATE subscriptions SET status = 'cancelled', cancelled_at = now(), updated_at = now()
+       WHERE user_id = $1 AND status = 'active'`,
+      [userId]
+    )
+    if (targetPlan === 'plus') {
+      await client.query(
+        `INSERT INTO subscriptions (user_id, plan, status, price_idr, mode, started_at, renews_at)
+         VALUES ($1, 'plus', 'active', $2, 'test', now(), now() + interval '1 month')`,
+        [userId, PLAN_PRICE_IDR.plus]
+      )
+    }
 
     await client.query('DELETE FROM transactions WHERE user_id = $1', [userId])
     await client.query('DELETE FROM missions WHERE user_id = $1', [userId])
@@ -315,6 +333,13 @@ stateRouter.post('/ai', async (req, res) => {
 
   try {
     await client.query('BEGIN')
+    const profRes = await client.query<{ plan: string }>('SELECT plan FROM profiles WHERE user_id = $1', [userId])
+    if (!planLimits(profRes.rows[0]?.plan ?? 'free').ai) {
+      await client.query('ROLLBACK')
+      await hitPaywall(pool, userId, 'ai')
+      res.status(403).json({ error: 'plan_required' })
+      return
+    }
     await client.query(
       `INSERT INTO ai_outputs (user_id, sig, model, note, hyps, report, generated_at)
        VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7)`,

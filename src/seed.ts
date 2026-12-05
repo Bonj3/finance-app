@@ -36,7 +36,7 @@ export function demoState(now = new Date()): State {
       estIncome: 2_500_000,
       estEssential: 2_200_000,
       budget: 2_400_000,
-      plan: 'free',
+      plan: 'plus',
     },
     txs,
   }

@@ -41,7 +41,9 @@ Opsional, isi akun contoh:
 npm run seed:demo
 ```
 
-Akun contoh: `demo@ascent.id`, kata sandi `ascent123`.
+Akun contoh:
+- Paket Plus: `demo@ascent.id`, kata sandi `ascent123`
+- Paket Gratis: `gratis@ascent.id`, kata sandi `ascent123`
 
 ## Menjalankan lokal
 

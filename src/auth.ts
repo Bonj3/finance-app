@@ -6,6 +6,8 @@ export interface AuthUser {
 }
 
 export const DEMO = { name: 'Azlan', email: 'demo@ascent.id', password: 'ascent123' }
+export const DEMO_FREE = { name: 'Azlan (Gratis)', email: 'gratis@ascent.id', password: 'ascent123' }
+export const DEMO_EMAILS = [DEMO.email, DEMO_FREE.email] as const
 
 export type AuthField = 'name' | 'email' | 'password' | 'form'
 export type AuthResult = { ok: true; user: AuthUser } | { ok: false; field: AuthField; error: string }

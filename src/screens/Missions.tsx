@@ -5,7 +5,9 @@ import { computeMetrics, detectBottlenecks, type BottleneckId } from '../engine'
 import { currentHypotheses } from '../ai'
 import { Field, Meter } from '../ui'
 import PrimaryMissionCard from '../components/PrimaryMissionCard'
+import { PaywallCard } from '../components/PaywallCard'
 import { MISSION_TRACKS, recommendedTrackForBottleneck } from '../mission'
+import { planLimits } from '../plans'
 
 const RESULTS: { id: NonNullable<Mission['result']>; label: string }[] = [
   { id: 'support', label: 'Mendukung' },
@@ -19,14 +21,20 @@ export default function MissionsScreen() {
   const [amounts, setAmounts] = useState<Record<string, string>>({})
   const [trackSaving, setTrackSaving] = useState(false)
   const [trackError, setTrackError] = useState('')
+  const [trackLimitHit, setTrackLimitHit] = useState(false)
   const m = useMemo(() => computeMetrics(s), [s])
   const hyps = useMemo(() => currentHypotheses(s, m, detectBottlenecks(m)[0]).hyps, [s, m])
-  const plus = s.profile.plan === 'plus'
+  const limits = planLimits(s.profile.plan)
+  const hasWeeklyMissions = limits.weeklyMissions
   const recommended = s.primaryMission ? recommendedTrackForBottleneck(s.primaryMission.bottleneckId as BottleneckId) : null
   const chooseTrack = async (track: typeof MISSION_TRACKS[number]['id']) => {
-    setTrackSaving(true); setTrackError('')
+    setTrackSaving(true); setTrackError(''); setTrackLimitHit(false)
     try {
       const res = await fetch('/api/primary-mission/track', { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ track }) })
+      if (res.status === 409) {
+        setTrackLimitHit(true)
+        return
+      }
       if (!res.ok) throw new Error('failed')
       await reloadState()
     } catch { setTrackError('Lintasan belum tersimpan. Coba lagi.') }
@@ -39,24 +47,22 @@ export default function MissionsScreen() {
       <span>{track.description}</span>
       {track.id === 'dana_darurat' && s.primaryMission?.bottleneckId === 'debt' && <small>Catatan: lintasan ini membangun tabungan; rasio cicilan tetap dipantau terpisah.</small>}
     </button>)}</div>
+    {trackLimitHit && <PaywallCard title={`Batas ${limits.tracks} lintasan aktif tercapai`} detail="Paket Gratis mendukung 1 lintasan aktif. Paket Plus dan Pro mendukung hingga 3 lintasan aktif." onSeePlans={() => open('plus')} />}
     {trackError && <p className="field-error" role="alert">{trackError}</p>}
   </section> : null
 
   const patch = (id: string, p: { done?: boolean; result?: Mission['result'] | null; actualAmount?: number }) => void patchMission(id, p)
 
-  if (!plus)
+  if (!hasWeeklyMissions)
     return (
       <div className="screen">
         <header className="page-head"><div className="page-head-main"><h1 className="title">Misi</h1></div></header>
         {trackPicker}
-        <div className="card empty tall mission-empty-card">
-          <span className="mission-empty-icon" aria-hidden="true"><Target size={28} strokeWidth={1.8} /></span>
-          <h2 className="card-title">Misi mingguan ada di Ascent Plus</h2>
-          <p>Maksimal tiga aksi kecil tiap minggu untuk menguji hipotesis, lalu diagnosis diperbarui dari hasilnya.</p>
-          <button className="btn primary" onClick={() => open('plus')}>
-            Lihat Ascent Plus
-          </button>
-        </div>
+        <PaywallCard
+          title="Misi mingguan tersedia di Plus dan Pro"
+          detail="Maksimal tiga aksi kecil tiap minggu untuk menguji hipotesis, lalu diagnosis diperbarui dari hasilnya."
+          onSeePlans={() => open('plus')}
+        />
       </div>
     )
 

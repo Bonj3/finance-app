@@ -1,17 +1,20 @@
 import argon2 from 'argon2'
 import { demoState } from '../../src/seed'
+import { PLAN_PRICE_IDR, type PlanId } from '../../src/plans'
 import { getPool } from './pool'
 import { upsertSnapshot } from '../score-snapshots'
 
-const DEMO_EMAIL = 'demo@ascent.id'
-const DEMO_PASSWORD = 'ascent123'
+const DEMO_ACCOUNTS: { email: string; name: string; password: string; plan: PlanId }[] = [
+  { email: 'demo@ascent.id', name: 'Azlan', password: 'ascent123', plan: 'plus' },
+  { email: 'gratis@ascent.id', name: 'Azlan (Gratis)', password: 'ascent123', plan: 'free' },
+]
 
-async function seedDemo() {
+async function seedAccount(account: (typeof DEMO_ACCOUNTS)[number]) {
   const pool = getPool()
   const client = await pool.connect()
   const state = demoState()
   const p = state.profile
-  const passwordHash = await argon2.hash(DEMO_PASSWORD, { type: argon2.argon2id })
+  const passwordHash = await argon2.hash(account.password, { type: argon2.argon2id })
 
   try {
     await client.query('BEGIN')
@@ -24,7 +27,7 @@ async function seedDemo() {
          password_hash = EXCLUDED.password_hash,
          updated_at = now()
        RETURNING id`,
-      [DEMO_EMAIL, p.name || 'Azlan', passwordHash]
+      [account.email, account.name, passwordHash]
     )
     const userId = userRes.rows[0].id
 
@@ -54,7 +57,7 @@ async function seedDemo() {
       [
         userId,
         state.onboarded,
-        p.name,
+        account.name,
         p.skill,
         p.skillDemand,
         p.hoursPerWeek,
@@ -64,11 +67,24 @@ async function seedDemo() {
         p.estIncome,
         p.estEssential,
         p.budget,
-        p.plan,
+        account.plan,
         p.aiConsent,
         JSON.stringify(state.evidence),
       ]
     )
+
+    await client.query(
+      `UPDATE subscriptions SET status = 'cancelled', cancelled_at = now(), updated_at = now()
+       WHERE user_id = $1 AND status = 'active'`,
+      [userId]
+    )
+    if (account.plan === 'plus' || account.plan === 'pro') {
+      await client.query(
+        `INSERT INTO subscriptions (user_id, plan, status, price_idr, mode, started_at, renews_at)
+         VALUES ($1, $2, 'active', $3, 'test', now(), now() + interval '1 month')`,
+        [userId, account.plan, PLAN_PRICE_IDR[account.plan]]
+      )
+    }
 
     // Reset state awal demo supaya idempoten tiap kali seed:demo dijalankan.
     await client.query('DELETE FROM transactions WHERE user_id = $1', [userId])
@@ -85,12 +101,22 @@ async function seedDemo() {
 
     await client.query('COMMIT')
     await upsertSnapshot(userId)
-    console.log(`[seed:demo] Akun demo ${DEMO_EMAIL} siap (${state.txs.length} transaksi).`)
+    console.log(`[seed:demo] Akun demo ${account.email} (${account.plan}) siap (${state.txs.length} transaksi).`)
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})
     throw err
   } finally {
     client.release()
+  }
+}
+
+async function seedDemo() {
+  const pool = getPool()
+  try {
+    for (const account of DEMO_ACCOUNTS) {
+      await seedAccount(account)
+    }
+  } finally {
     await pool.end()
   }
 }

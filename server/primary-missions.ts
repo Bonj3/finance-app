@@ -2,6 +2,19 @@ import type { Pool, PoolClient } from 'pg'
 import { computeMetrics, detectBottlenecks, type BottleneckId } from '../src/engine'
 import { createMainMission, metricValue, progressToward, nextMissionStatus, type MissionMetric, type MissionTrack } from '../src/mission'
 import type { State } from '../src/lib'
+import { planLimits } from '../src/plans'
+
+export class TrackLimitError extends Error {
+  constructor() {
+    super('track_limit')
+    this.name = 'TrackLimitError'
+  }
+}
+
+export async function countActiveTracks(db: Db, userId: string) {
+  const { rows } = await db.query<{ count: number }>(`SELECT count(*)::int AS count FROM primary_missions WHERE user_id=$1 AND status='active'`, [userId])
+  return rows[0]?.count ?? 0
+}
 
 type Db = Pick<Pool | PoolClient, 'query'>
 type PrimaryRow = { id: string; bottleneck_id: BottleneckId; track: MissionTrack; objective: string; metric_key: MissionMetric; start_value: number; target_value: number; deadline: string; current_value: number; manual_value: number | null; progress: number; status: 'active' | 'done' | 'replaced' }
@@ -10,7 +23,7 @@ const metricFor = (key: MissionMetric, state: State, experimentsDone: number) =>
 const countExperiments = (state: State) => [ ...state.history, ...(state.week ? [state.week] : []) ].flatMap((w) => w.missions).filter((x) => x.kind === 'experiment' && x.done).length
 
 export async function getPrimaryMission(db: Db, userId: string, state: State) {
-  const { rows } = await db.query<PrimaryRow>(`SELECT id,bottleneck_id,track,objective,metric_key,start_value,target_value,to_char(deadline,'YYYY-MM-DD') deadline,current_value,manual_value,progress,status FROM primary_missions WHERE user_id=$1 AND status='active' LIMIT 1`, [userId])
+  const { rows } = await db.query<PrimaryRow>(`SELECT id,bottleneck_id,track,objective,metric_key,start_value,target_value,to_char(deadline,'YYYY-MM-DD') deadline,current_value,manual_value,progress,status FROM primary_missions WHERE user_id=$1 AND status='active' ORDER BY updated_at DESC, created_at DESC LIMIT 1`, [userId])
   const row = rows[0]
   if (!row) return null
   const experimentsDone = countExperiments(state)
@@ -32,20 +45,34 @@ export async function ensurePrimaryMission(db: Db, userId: string, state: State)
   return { id: r.id, bottleneckId: r.bottleneck_id, track: r.track, objective: r.objective, metricKey: r.metric_key, startValue: Number(r.start_value), currentValue: Number(r.current_value), targetValue: Number(r.target_value), deadline: r.deadline, progress: Number(r.progress), status: r.status }
 }
 
-/** Mengganti lintasan aktif dan memulai pengukuran lintasan tersebut dari metrik terbaru. */
+/** Mengaktifkan lintasan: memakai yang sudah aktif, atau menambah baru sampai batas paket. */
 export async function selectPrimaryMissionTrack(db: Db, userId: string, state: State, track: MissionTrack) {
-  const active = await getPrimaryMission(db, userId, state)
-  if (!active) return null
+  const { rows: existing } = await db.query<PrimaryRow>(
+    `SELECT id,bottleneck_id,track,objective,metric_key,start_value,target_value,to_char(deadline,'YYYY-MM-DD') deadline,current_value,manual_value,progress,status
+     FROM primary_missions WHERE user_id=$1 AND status='active' AND track=$2 LIMIT 1`,
+    [userId, track]
+  )
+  if (existing[0]) {
+    const row = existing[0]
+    await db.query(`UPDATE primary_missions SET updated_at=now() WHERE id=$1 AND user_id=$2`, [row.id, userId])
+    const experimentsDone = countExperiments(state)
+    const currentValue = metricFor(row.metric_key, state, experimentsDone)
+    return { id: row.id, bottleneckId: row.bottleneck_id, track: row.track, objective: row.objective, metricKey: row.metric_key, startValue: Number(row.start_value), currentValue, targetValue: Number(row.target_value), deadline: row.deadline, progress: progressToward(Number(row.start_value), currentValue, Number(row.target_value)), status: row.status }
+  }
+
+  const limit = planLimits(state.profile.plan).tracks
+  const activeCount = await countActiveTracks(db, userId)
+  if (activeCount >= limit) throw new TrackLimitError()
+
   const metrics = computeMetrics(state)
+  const bottleneck = detectBottlenecks(metrics)[0] ?? { id: 'healthy' as BottleneckId }
   const experimentsDone = countExperiments(state)
-  const mission = createMainMission({ id: active.bottleneckId } as Parameters<typeof createMainMission>[0], metrics, new Date(), experimentsDone, track)
+  const mission = createMainMission(bottleneck as Parameters<typeof createMainMission>[0], metrics, new Date(), experimentsDone, track)
   const { rows } = await db.query<PrimaryRow>(
-    `UPDATE primary_missions
-     SET track=$1,objective=$2,metric_key=$3,start_value=$4,target_value=$5,deadline=$6,current_value=$4,
-         manual_value=NULL,progress=$7,updated_at=now()
-     WHERE id=$8 AND user_id=$9 AND status='active'
+    `INSERT INTO primary_missions (user_id,bottleneck_id,track,objective,metric_key,start_value,target_value,deadline,current_value,progress)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$6,$9)
      RETURNING id,bottleneck_id,track,objective,metric_key,start_value,target_value,to_char(deadline,'YYYY-MM-DD') deadline,current_value,progress,status`,
-    [track,mission.objective,mission.metricKey,mission.startValue,mission.targetValue,mission.deadlineDate,mission.progress,active.id,userId]
+    [userId, mission.bottleneckId, mission.track, mission.objective, mission.metricKey, mission.startValue, mission.targetValue, mission.deadlineDate, mission.progress]
   )
   const row = rows[0]
   if (!row) return null

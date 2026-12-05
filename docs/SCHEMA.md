@@ -18,10 +18,11 @@ Dokumen ini menjadi rujukan pemetaan antara tabel database Postgres (migrasi `00
 | `users` | Akun autentikasi | `email` wajib huruf kecil (`email_lowercase`: `email = lower(email)`). |
 | `sessions` | Sesi login server | `token_hash` unik, `user_id` FK `ON DELETE CASCADE`. |
 | `profiles` | `State.onboarded` + `State.profile` + `State.evidence` | 1 baris per user (`user_id` `UNIQUE`). Kolom `evidence` bertipe `jsonb` (`Partial<Record<HypId, number>>`). |
+| `subscriptions` | Langganan uji per user | `plan` (`plus\|pro`), `status` (`active\|cancelled`), `price_idr`, `mode` (default `'test'`). Maksimal 1 baris `status = 'active'` per user (`idx_subscriptions_one_active`). |
 | `transactions` | `State.txs` (`Tx[]`) | `amount` bertipe `bigint`, `tx_date` bertipe `date` (`YYYY-MM-DD`). Ringkasan bulanan dibaca melalui view `monthly_summary` dan bulan kalender dihitung dalam zona `Asia/Jakarta`. |
 | `monthly_summary` (view) | Rekap aliran bulanan | Satu baris per `user_id` dan bulan: `income`, `essential`, `non_essential`, `record_days`, `is_complete`. Lengkap berarti bulan kalender sudah lewat dan memiliki minimal 14 hari transaksi berbeda. Tidak membuat tabel baru. |
 | `missions` | `State.week` & `State.history` (`Week` / `Mission[]`) | `is_current = true` → `State.week.missions`; `is_current = false` dikelompokkan per `week_start` → `State.history`. Mendukung `primary_mission_id` (`ON DELETE SET NULL`). |
-| `primary_missions` | Mission utama (tujuan terukur) | Maksimal 1 baris `status = 'active'` per `user_id` (`idx_primary_missions_one_active`). `track` menentukan lintasan `dana_darurat`, `naikkan_penghasilan`, atau `rem_pengeluaran`; baseline pendapatan/kebutuhan berasal dari `computeMetrics()`. |
+| `primary_missions` | Mission utama (tujuan terukur) | Maksimal 1 baris `status = 'active'` per `(user_id, track)` (`idx_primary_missions_active_track`); jumlah lintasan aktif dibatasi paket (Gratis 1, Plus/Pro 3). `track` menentukan lintasan `dana_darurat`, `naikkan_penghasilan`, atau `rem_pengeluaran`; baseline pendapatan/kebutuhan berasal dari `computeMetrics()`. |
 | `score_snapshots` | Riwayat skor keuangan | Maksimal 1 snapshot per user per hari WIB (`snap_date`, default `(now() AT TIME ZONE 'Asia/Jakarta')::date`, unique `(user_id, snap_date)`). |
 | `ai_outputs` | `State.ai` (`AiResult \| null`) | Menyimpan `sig`, `model`, `note`, `hyps` (`jsonb`), `report` (`jsonb`), `generated_at`. |
 | `events` | Log aktivitas/event server | Audit event per `user_id` (`event_name`, `payload` `jsonb`). |
@@ -45,7 +46,7 @@ Dokumen ini menjadi rujukan pemetaan antara tabel database Postgres (migrasi `00
 | `est_income` | `bigint` | `State.profile.estIncome` |
 | `est_essential` | `bigint` | `State.profile.estEssential` |
 | `budget` | `bigint` | `State.profile.budget` |
-| `plan` | `text` (`free\|plus`) | `State.profile.plan` |
+| `plan` | `text` (`free\|plus\|pro`) | `State.profile.plan` |
 | `ai_consent` | `boolean` | `State.profile.aiConsent` |
 | `evidence` | `jsonb` | `State.evidence` |
 
@@ -89,7 +90,7 @@ Dokumen ini menjadi rujukan pemetaan antara tabel database Postgres (migrasi `00
 | `start_value` | `numeric` | Nilai metrik saat mission dimulai |
 | `target_value` | `numeric` | Target metrik yang ingin dicapai |
 | `deadline` | `date` | Batas tanggal target (`YYYY-MM-DD`) |
-| `status` | `text` (`active\|done\|replaced`) | Partial unique index pada `(user_id) WHERE status = 'active'` |
+| `status` | `text` (`active\|done\|replaced`) | Partial unique index pada `(user_id, track) WHERE status = 'active'` (`idx_primary_missions_active_track`) |
 | `completed_at` | `timestamptz \| null` | Waktu target tercapai |
 
 Pemetaan rekomendasi lintasan: `emergency`/`debt`/`healthy` → `dana_darurat`, `income_ceiling` → `naikkan_penghasilan`, serta `leak`/`negative_cashflow` → `rem_pengeluaran`. Pilihan lintasan tersimpan di `primary_missions.track`. Koreksi metrik mentah lama tidak dipakai; progres dibaca ulang dari metrik dan baseline terbaru.
@@ -158,3 +159,17 @@ Bentuk JSON `score_snapshots.breakdown`:
 | `hyps` | `jsonb` | `ai.hyps` (`Hypothesis[]`) |
 | `report` | `jsonb` | `ai.report` (`Report`) |
 | `generated_at` | `timestamptz` | `ai.at` (ISO string) |
+
+### 7. `subscriptions` → Langganan Uji (Migrasi `008_subscriptions.sql`)
+
+| Kolom DB | Tipe | Keterangan |
+| --- | --- | --- |
+| `id` | `uuid` | Primary key |
+| `user_id` | `uuid` | FK `users(id) ON DELETE CASCADE` |
+| `plan` | `text` (`plus\|pro`) | Paket berbayar uji |
+| `status` | `text` (`active\|cancelled`) | Partial unique index `idx_subscriptions_one_active` pada `(user_id) WHERE status = 'active'` |
+| `price_idr` | `bigint` | Harga uji bulanan dalam rupiah |
+| `mode` | `text` | Default `'test'` (bukan pembayaran nyata) |
+| `started_at` | `timestamptz` | Waktu langganan dimulai |
+| `renews_at` | `timestamptz \| null` | Perkiraan perpanjangan uji |
+| `cancelled_at` | `timestamptz \| null` | Waktu pembatalan (diisi saat downgrade ke `free`) |

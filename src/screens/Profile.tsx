@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ChevronRight, LogOut } from 'lucide-react'
 import { Profile, useStore } from '../lib'
-import { DEMO } from '../auth'
+import { DEMO_EMAILS } from '../auth'
 import { Field, MoneyInput } from '../ui'
 import { DEMAND } from './Onboarding'
 import { Theme, getTheme, setTheme } from '../theme'
+import { PLAN_LABEL, isPaidPlan } from '../plans'
 
 const THEMES: { id: Theme; label: string }[] = [
   { id: 'system', label: 'Ikut sistem' },
@@ -84,11 +85,17 @@ export default function ProfileScreen() {
           <div className="card plan">
             <div>
               <span className="label">Paket</span>
-              <h2 className="card-title">{p.plan === 'plus' ? 'Ascent Plus' : 'Ascent Gratis'}</h2>
-              <small>{p.plan === 'plus' ? 'Semua hipotesis, misi mingguan, reassessment.' : 'Pencatatan, metrik dasar, satu hipotesis.'}</small>
+              <h2 className="card-title">Ascent {PLAN_LABEL[p.plan]}</h2>
+              <small>
+                {p.plan === 'pro'
+                  ? 'Semua fitur Plus, laporan bulanan, simulasi, sesi mentor (segera hadir).'
+                  : p.plan === 'plus'
+                    ? 'Diagnosis penuh tak terbatas, AI, 3 lintasan, misi mingguan.'
+                    : 'Pencatatan, metrik dasar, 1 diagnosis penuh/bulan, 1 lintasan.'}
+              </small>
             </div>
             <button className="btn secondary" onClick={() => open('plus')}>
-              {p.plan === 'plus' ? 'Kelola' : 'Lihat Plus'}
+              {isPaidPlan(p.plan) ? 'Kelola paket' : 'Lihat paket'}
             </button>
           </div>
 
@@ -114,7 +121,7 @@ export default function ProfileScreen() {
           <h2 className="sec">Datamu</h2>
           <button className="btn secondary block" onClick={() => go('privacy')}>Kelola Data & Privasi</button>
           <div className="card form">
-            {email === DEMO.email && (
+            {DEMO_EMAILS.includes(email as (typeof DEMO_EMAILS)[number]) && (
               <button
                 className="btn secondary block"
                 disabled={busy}

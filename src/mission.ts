@@ -1,9 +1,10 @@
 import type { Bottleneck, BottleneckId, Metrics } from './engine'
 import { pct, rp } from './lib'
+import { TRACK_LIMIT as PLAN_TRACK_LIMIT } from './plans'
 
 export type MissionMetric = 'emergency_months' | 'debt_ratio' | 'cashflow' | 'savings_rate' | 'experiments_done' | 'monthly_income' | 'non_essential_share'
 export type MissionTrack = 'dana_darurat' | 'naikkan_penghasilan' | 'rem_pengeluaran'
-export const TRACK_LIMIT = { free: 1, plus: 3, pro: 3 } as const
+export const TRACK_LIMIT = PLAN_TRACK_LIMIT
 export const MISSION_TRACKS: readonly { id: MissionTrack; title: string; description: string }[] = [
   { id: 'dana_darurat', title: 'Dana darurat', description: 'Kumpulkan tabungan setara kebutuhan pokok untuk beberapa bulan.' },
   { id: 'naikkan_penghasilan', title: 'Naikkan penghasilan', description: 'Uji cara menambah pendapatan lewat skill, kanal, dan waktu yang tersedia.' },

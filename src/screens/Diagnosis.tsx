@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { AlertCircle, ChevronRight, Plus, Sparkles } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { AlertCircle, Plus, Sparkles } from 'lucide-react'
 import { pct, rp, useStore } from '../lib'
 import { computeMetrics, confLabel, detectBottlenecks, formatEmergencyMonths } from '../engine'
 import { AI_ERRORS, AiError, AiErrorCode, HYP_LABEL, currentHypotheses, reportLine, runAi } from '../ai'
@@ -7,6 +7,8 @@ import { Facts, Meter } from '../ui'
 import { BOTTLENECK_COPY } from '../bottleneck-copy'
 import { dataBasis } from '../data-basis'
 import DataBasisBadge from '../components/DataBasisBadge'
+import { PaywallCard } from '../components/PaywallCard'
+import { diagnosisQuotaLabel, planLimits } from '../plans'
 
 export default function DiagnosisScreen() {
   const { s, saveProfile, saveAiResult, open } = useStore()
@@ -14,13 +16,50 @@ export default function DiagnosisScreen() {
   const bns = useMemo(() => detectBottlenecks(m), [m])
   const primary = bns[0]
   const { hyps, ai, stale } = useMemo(() => currentHypotheses(s, m, primary), [s, m, primary])
-  const plus = s.profile.plan === 'plus'
+  const limits = planLimits(s.profile.plan)
+  const hasAi = limits.ai
   const basis = dataBasis(s)
-  const shown = plus ? hyps : hyps.slice(0, 1)
+  const shown = hasAi ? hyps : hyps.slice(0, 1)
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState<AiErrorCode | null>(null)
   const [consentError, setConsentError] = useState(false)
+  const [diagnosisUsed, setDiagnosisUsed] = useState(s.diagnosisUsed ?? 0)
+  const [diagBusy, setDiagBusy] = useState(false)
+  const [diagNotice, setDiagNotice] = useState('')
+  const [diagLocked, setDiagLocked] = useState(false)
+
+  useEffect(() => {
+    setDiagnosisUsed(s.diagnosisUsed ?? 0)
+    if (limits.diagnosisPerMonth != null && (s.diagnosisUsed ?? 0) >= limits.diagnosisPerMonth) {
+      setDiagLocked(true)
+    } else {
+      setDiagLocked(false)
+    }
+  }, [s.diagnosisUsed, limits.diagnosisPerMonth])
+
+  const quotaText = diagnosisQuotaLabel(diagnosisUsed, limits.diagnosisPerMonth)
+
+  const runFullDiagnosis = async () => {
+    setDiagBusy(true)
+    setDiagNotice('')
+    try {
+      const res = await fetch('/api/diagnosis', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      const body = await res.json().catch(() => null)
+      if (res.status === 403 && body?.error === 'plan_required') {
+        const limit = limits.diagnosisPerMonth ?? 1
+        setDiagnosisUsed(limit)
+        setDiagLocked(true)
+        return
+      }
+      if (res.ok && body) {
+        setDiagnosisUsed(Number(body.diagnosisUsed ?? diagnosisUsed + 1))
+        setDiagNotice('Diagnosis penuh bulan ini selesai dicatat.')
+      }
+    } finally {
+      setDiagBusy(false)
+    }
+  }
 
   const compose = async (grantConsent = false) => {
     if (!primary) return
@@ -73,7 +112,28 @@ export default function DiagnosisScreen() {
 
   return (
     <div className="screen">
-      <header className="page-head"><div className="page-head-main"><h1 className="title">Diagnosis</h1><DataBasisBadge basis={basis} /><p className="page-sub">Angka diagnosis dihitung dari data yang kamu masukkan.</p></div></header>
+      <header className="page-head">
+        <div className="page-head-main">
+          <h1 className="title">Diagnosis</h1>
+          <DataBasisBadge basis={basis} />
+          <p className="page-sub">Angka diagnosis dihitung dari data yang kamu masukkan. {quotaText}.</p>
+        </div>
+        {limits.diagnosisPerMonth != null && (
+          <div className="page-actions">
+            <button type="button" className="btn secondary" disabled={diagBusy || diagLocked} onClick={() => void runFullDiagnosis()}>
+              {diagBusy ? 'Memproses…' : 'Jalankan diagnosis penuh'}
+            </button>
+          </div>
+        )}
+      </header>
+      {diagNotice && <p className="hint-box" role="status">{diagNotice}</p>}
+      {diagLocked && (
+        <PaywallCard
+          title="Kuota diagnosis penuh bulan ini tercapai"
+          detail={quotaText}
+          onSeePlans={() => open('plus')}
+        />
+      )}
 
       <div className="grid-12 diag-grid">
         <div className="diag-side span-6">
@@ -110,7 +170,13 @@ export default function DiagnosisScreen() {
               {ai && <span className="badge">{reportLine(ai.report)}</span>}
             </div>
             <p className="fine left">Interpretasi AI bukan nasihat keuangan resmi; pertimbangkan kondisimu sebelum bertindak.</p>
-            {asking ? (
+            {!hasAi ? (
+              <PaywallCard
+                title="Pendamping AI tersedia di Plus dan Pro"
+                detail={quotaText}
+                onSeePlans={() => open('plus')}
+              />
+            ) : asking ? (
               <>
                 <p>
                   Yang dikirim ke penyedia AI: ringkasan angka bulanan, skill, dan jam luangmu. Nama, email, dan daftar transaksi tidak ikut dikirim.
@@ -200,14 +266,12 @@ export default function DiagnosisScreen() {
             </article>
           ))}
 
-          {!plus && hyps.length > 1 && (
-            <button className="card tap locked" onClick={() => open('plus')}>
-              <div>
-                <b>{hyps.length - 1} dugaan lain</b>
-                <small>Paket Gratis menampilkan satu. Buka semuanya dengan Ascent Plus.</small>
-              </div>
-              <ChevronRight size={18} />
-            </button>
+          {!hasAi && hyps.length > 1 && (
+            <PaywallCard
+              title={`${hyps.length - 1} dugaan lain`}
+              detail={`Paket Gratis menampilkan satu. ${quotaText}`}
+              onSeePlans={() => open('plus')}
+            />
           )}
         </div>
       </div>

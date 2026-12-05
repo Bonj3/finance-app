@@ -10,6 +10,7 @@ import { profileRouter } from './routes/profile'
 import { stateRouter } from './routes/state'
 import { transactionsRouter } from './routes/transactions'
 import { adminRouter } from './routes/admin'
+import { diagnosisRouter, subscriptionRouter } from './routes/subscription'
 
 export function createApp() {
   loadServerEnv()
@@ -50,6 +51,8 @@ export function createApp() {
   app.use('/api', missionsRouter)
   app.use('/api/hypotheses', hypothesesRouter)
   app.use('/api/admin', adminRouter)
+  app.use('/api/subscription', subscriptionRouter)
+  app.use('/api/diagnosis', diagnosisRouter)
 
   return app
 }

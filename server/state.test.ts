@@ -117,8 +117,10 @@ describe.skipIf(!hasDatabaseUrl)('State, Profile, Transactions & Missions API', 
     expect(badProfile.status).toBe(400)
   })
 
-  it('membatasi hypotheses menurut consent dan kuota 10 panggilan per jam', async () => {
+  it('membatasi hypotheses menurut paket, consent, dan kuota 10 panggilan per jam', async () => {
     const { agent, userId } = await registerAgent('AI', 'ai')
+    expect((await agent.post('/api/hypotheses').send({})).status).toBe(403)
+    expect((await agent.post('/api/subscription').send({ plan: 'plus' })).status).toBe(201)
     expect((await agent.post('/api/hypotheses').send({})).status).toBe(403)
     await agent.put('/api/profile').send({ profile: { aiConsent: true } })
     for (let i = 0; i < 10; i++) {
@@ -129,7 +131,8 @@ describe.skipIf(!hasDatabaseUrl)('State, Profile, Transactions & Missions API', 
 
   it('menandai mission utama done saat target tercapai dan replaced saat bottleneck berganti', async () => {
     const { agent, userId } = await registerAgent('Misi utama', 'mainmission')
-    await agent.put('/api/profile').send({ onboarded: true, profile: { plan: 'plus', skillDemand: 'mid', estIncome: 2_000_000, estEssential: 800_000, assets: 0 } })
+    expect((await agent.post('/api/subscription').send({ plan: 'plus' })).status).toBe(201)
+    await agent.put('/api/profile').send({ onboarded: true, profile: { skillDemand: 'mid', estIncome: 2_000_000, estEssential: 800_000, assets: 0 } })
     const activeRes = await getPool().query<{ id: string }>('SELECT id FROM primary_missions WHERE user_id=$1 AND status=$2', [userId, 'active'])
     const firstMission = activeRes.rows[0]
     expect(firstMission).toBeTruthy()
@@ -149,6 +152,7 @@ describe.skipIf(!hasDatabaseUrl)('State, Profile, Transactions & Missions API', 
 
   it('mengelola profile, transaksi (filter bulan), generate week, patch mission, reassess, dan GET /api/state', async () => {
     const { agent, userId } = await registerAgent('Andi', 'flow')
+    expect((await agent.post('/api/subscription').send({ plan: 'plus' })).status).toBe(201)
 
     const profRes = await agent.put('/api/profile').send({
       onboarded: true,
@@ -162,7 +166,6 @@ describe.skipIf(!hasDatabaseUrl)('State, Profile, Transactions & Missions API', 
         estIncome: 3500000,
         estEssential: 2200000,
         budget: 2500000,
-        plan: 'plus',
       },
     })
     expect(profRes.status).toBe(200)
@@ -284,6 +287,7 @@ describe.skipIf(!hasDatabaseUrl)('State, Profile, Transactions & Missions API', 
     const userB = await registerAgent('Pengguna B', 'userb')
 
     // Setup profil & transaksi & mission milik User B
+    expect((await userB.agent.post('/api/subscription').send({ plan: 'plus' })).status).toBe(201)
     await userB.agent.put('/api/profile').send({
       onboarded: true,
       profile: {
@@ -292,7 +296,6 @@ describe.skipIf(!hasDatabaseUrl)('State, Profile, Transactions & Missions API', 
         hoursPerWeek: 6,
         estIncome: 3000000,
         estEssential: 2000000,
-        plan: 'plus',
       },
     })
 

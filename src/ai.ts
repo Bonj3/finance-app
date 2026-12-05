@@ -78,7 +78,7 @@ export function currentHypotheses(s: State, m: Metrics, primary?: Bottleneck) {
   return fresh ? { hyps: s.ai.hyps, ai: s.ai, stale: false } : { hyps: base, ai: null, stale: true }
 }
 
-export type AiErrorCode = 'no_key' | 'auth' | 'rate' | 'refusal' | 'network' | 'upstream' | 'bad_request' | 'offline' | 'consent'
+export type AiErrorCode = 'no_key' | 'auth' | 'rate' | 'refusal' | 'network' | 'upstream' | 'bad_request' | 'offline' | 'consent' | 'plan_required'
 export class AiError extends Error {
   constructor(public code: AiErrorCode) {
     super(code)
@@ -94,6 +94,7 @@ export const AI_ERRORS: Record<AiErrorCode, string> = {
   bad_request: 'Data yang dikirim tidak diterima server.',
   offline: 'Server analisis tidak terjangkau. Fitur ini butuh aplikasi dijalankan lewat npm run dev atau npm run preview.',
   consent: 'Izin analisis AI belum aktif. Setujui permintaan atau aktifkan lewat Data & Privasi.',
+  plan_required: 'Pendamping AI tersedia di paket Plus dan Pro.',
 }
 
 export async function runAi(s: State, m: Metrics, primary: Bottleneck): Promise<AiResult> {

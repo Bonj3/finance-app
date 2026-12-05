@@ -21,7 +21,6 @@ const ProfilePatchSchema = z.object({
   estIncome: money.optional(),
   estEssential: money.optional(),
   budget: money.optional(),
-  plan: z.enum(['free', 'plus']).optional(),
   aiConsent: z.boolean().optional(),
 })
 
@@ -55,7 +54,7 @@ profileRouter.get('/', async (req, res) => {
   }
 })
 
-profileRouter.put('/', async (req, res) => {
+const updateProfileHandler = async (req: import('express').Request, res: import('express').Response) => {
   const parsed = UpdateProfileSchema.safeParse(req.body)
   if (!parsed.success) {
     res.status(400).json({ error: 'bad_request', message: parsed.error.issues[0]?.message || 'Data profil tidak valid.' })
@@ -88,7 +87,7 @@ profileRouter.put('/', async (req, res) => {
       estIncome: Math.round(p.estIncome ?? cur.profile.estIncome),
       estEssential: Math.round(p.estEssential ?? cur.profile.estEssential),
       budget: Math.round(p.budget ?? cur.profile.budget),
-      plan: p.plan ?? cur.profile.plan,
+      plan: cur.profile.plan,
       aiConsent: p.aiConsent ?? cur.profile.aiConsent,
     }
 
@@ -150,4 +149,7 @@ profileRouter.put('/', async (req, res) => {
     console.error('[ascent] PUT /api/profile', err)
     res.status(500).json({ error: 'internal' })
   }
-})
+}
+
+profileRouter.put('/', updateProfileHandler)
+profileRouter.patch('/', updateProfileHandler)

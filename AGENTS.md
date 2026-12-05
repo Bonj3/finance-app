@@ -18,7 +18,9 @@ Sprint X menggunakan provider xAI: `.env.local` berisi `XAI_API_KEY` dan `GROK_M
 
 ## Status sprint
 
-0, 1, 1B, 2, 3, R, T, L1, L2, 4, 5, 6, M1, M2 selesai. Berikutnya: P1a, P1b.
+0, 1, 1B, 2, 3, R, T, L1, L2, 4, 5, 6, M1, M2, P1a selesai. Berikutnya: P1b.
+
+P1a: fondasi paket (`free`|`plus`|`pro`), tabel `subscriptions` (migrasi 008), penegakan server, kuota diagnosis, event, dan dua akun contoh.
 
 M1+M2: baseline bulanan (migrasi 006) dan lintasan misi (migrasi 007) sudah diimplementasikan. Pemeriksaan visual manual 375, 768, 1280, dan 1920 belum dikonfirmasi di browser host.
 

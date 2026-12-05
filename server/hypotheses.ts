@@ -4,6 +4,8 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { requireAuth } from './auth'
 import { getPool } from './db/pool'
+import { hitPaywall } from './events'
+import { planLimits } from '../src/plans'
 
 const HYP_IDS = ['skill', 'access', 'time', 'habit', 'leak', 'debt'] as const
 const money = z.number().finite()
@@ -166,7 +168,12 @@ hypothesesRouter.post('/', async (req, res) => {
   try {
     const userId = req.userId!
     const pool = getPool()
-    const profile = await pool.query<{ ai_consent: boolean }>('SELECT ai_consent FROM profiles WHERE user_id = $1', [userId])
+    const profile = await pool.query<{ ai_consent: boolean; plan: string }>('SELECT ai_consent, plan FROM profiles WHERE user_id = $1', [userId])
+    if (!planLimits(profile.rows[0]?.plan ?? 'free').ai) {
+      await hitPaywall(pool, userId, 'ai')
+      res.status(403).json({ error: 'plan_required' })
+      return
+    }
     if (!profile.rows[0]?.ai_consent) { res.status(403).json({ error: 'consent_required' }); return }
     const rate = await pool.query<{ count: number }>("SELECT count(*)::int count FROM ai_outputs WHERE user_id = $1 AND generated_at >= now() - interval '1 hour'", [userId])
     if (rate.rows[0].count >= 10) { res.status(429).json({ error: 'rate' }); return }

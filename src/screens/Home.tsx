@@ -8,6 +8,7 @@ import PrimaryMissionCard from '../components/PrimaryMissionCard'
 import { BOTTLENECK_COPY } from '../bottleneck-copy'
 import { dataBasis, dataBasisLabel } from '../data-basis'
 import DataBasisBadge from '../components/DataBasisBadge'
+import { planLimits } from '../plans'
 
 export default function HomeScreen() {
   const { s, open, go } = useStore()
@@ -21,7 +22,7 @@ export default function HomeScreen() {
     return { income, expense }
   }, [s.txs, cur])
   const recent = useMemo(() => [...s.txs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5), [s.txs])
-  const plus = s.profile.plan === 'plus'
+  const hasWeeklyMissions = planLimits(s.profile.plan).weeklyMissions
   const missions = s.week?.missions ?? []
   const done = missions.filter((x) => x.done).length
   const scores = s.scores ?? []
@@ -62,7 +63,7 @@ export default function HomeScreen() {
         {!s.primaryMission && main && <button className="btn ghost" onClick={() => go('diagnosis')}>Lihat diagnosis <ChevronRight size={16} /></button>}
       </section>
 
-      <section className="card home-mission span-4"><div className="row"><h2 className="card-title flat">Misi minggu ini</h2>{plus ? <button className="link" onClick={() => go('missions')}>{missions.length ? `${done} dari ${missions.length} selesai` : 'Buka'} <ChevronRight size={16} /></button> : <span className="badge"><Lock size={12} /> Plus</span>}</div>{plus && missions.length ? <ul className="mini">{missions.map((x) => <li key={x.id} className={x.done ? 'done' : ''}><i>{x.done && <Check size={12} />}</i>{x.title}</li>)}</ul> : <p>{plus ? 'Misi muncul setelah catatanmu cukup untuk dianalisis.' : 'Tiga langkah kecil tiap minggu untuk memahami kondisi keuanganmu.'}</p>}{!plus && <button className="btn secondary cta" onClick={() => open('plus')}>Buka dengan Ascent Plus</button>}</section>
+      <section className="card home-mission span-4"><div className="row"><h2 className="card-title flat">Misi minggu ini</h2>{hasWeeklyMissions ? <button className="link" onClick={() => go('missions')}>{missions.length ? `${done} dari ${missions.length} selesai` : 'Buka'} <ChevronRight size={16} /></button> : <span className="badge"><Lock size={12} /> Plus / Pro</span>}</div>{hasWeeklyMissions && missions.length ? <ul className="mini">{missions.map((x) => <li key={x.id} className={x.done ? 'done' : ''}><i>{x.done && <Check size={12} />}</i>{x.title}</li>)}</ul> : <p>{hasWeeklyMissions ? 'Misi muncul setelah catatanmu cukup untuk dianalisis.' : 'Tiga langkah kecil tiap minggu untuk memahami kondisi keuanganmu.'}</p>}{!hasWeeklyMissions && <button className="btn secondary cta" onClick={() => open('plus')}>Lihat paket</button>}</section>
 
       <section className="card cashflow-summary span-4"><h2 className="card-title">Arus kas bulanan</h2>{m.hasData ? <><p className="fine left">Sama dengan angka yang dipakai skor dan Diagnosis · <DataBasisBadge basis={basis} /></p><strong className="hero-amt num">{rp(m.cashflow)}</strong><small>Rata-rata bulanan</small></> : <p className="fine left">Lengkapi profil atau catat transaksi untuk melihat arus kas.</p>}</section>
 

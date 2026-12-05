@@ -1,5 +1,17 @@
 # Catatan Keputusan
 
+## 2026-12-05 — Pembatalan langganan kembali ke Gratis langsung (P1a)
+
+- Keputusan: `DELETE /api/subscription` langsung membatalkan langganan aktif (`status = 'cancelled'`, `cancelled_at = now()`) dan menurunkan `profiles.plan` ke `'free'` dalam satu transaksi, tanpa menunggu akhir periode `renews_at`.
+- Alasan: di mode uji localhost tanpa pembayaran nyata, pengguna dan penguji harus bisa melihat efek penurunan paket (penegakan batas AI/misi/lintasan) seketika. Jika tetap mempertahankan akses sampai akhir periode, perilaku downgrade sulit diverifikasi dalam uji lokal.
+- Alternatif ditolak: menunda downgrade sampai `renews_at` lewat scheduler/grace period (kompleksitas tinggi dan tidak perlu sebelum pembayaran nyata).
+
+## 2026-12-05 — Penegakan `plan` di profil & dua akun demo (P1a)
+
+- Keputusan: `PUT /api/profile` dan `PATCH /api/profile` menghapus `plan` dari skema pembaruan profil dan selalu mempertahankan `profiles.plan` yang tersimpan di DB; perubahan `plan` hanya lewat `POST /api/subscription` dan `DELETE /api/subscription`. Selain itu, `seed:demo` menyiapkan dua akun contoh: `demo@ascent.id` (`plus`) dan `gratis@ascent.id` (`free`).
+- Alasan: `App.tsx` masih mengirim objek `profile` utuh ke `/api/profile`, sehingga mengabaikan `plan` di skema Zod (bukan `.strict()` yang melempar 400) mencegah klien memalsukan paket tanpa memutus sinkronisasi profil normal. Dua akun contoh memudahkan pengujian UI Gratis dan Plus/Pro secara paralel.
+- Alternatif ditolak: menolak seluruh `PUT /api/profile` jika ada kunci `plan` (akan mematahkan `flushProfile`), atau hanya menyediakan satu akun demo.
+
 ## 2026-12-05 — Tidak membuat commit ulang M1+M2
 
 - Keputusan: biarkan commit `4bf773b` (`update`) sebagai commit kumulatif M1+M2; jangan amend atau membuat commit kedua dengan pesan "M1+M2: baseline bulanan dan lintasan misi".

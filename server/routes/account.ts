@@ -27,9 +27,10 @@ accountRouter.get('/export', async (req, res) => {
   const pool = getPool()
 
   try {
-    const [userRes, profileRes, txRes, scoreRes, primaryRes, missionRes, aiRes, eventRes] = await Promise.all([
+    const [userRes, profileRes, subRes, txRes, scoreRes, primaryRes, missionRes, aiRes, eventRes] = await Promise.all([
       pool.query('SELECT id, email, name, created_at, updated_at FROM users WHERE id = $1', [userId]),
       pool.query('SELECT * FROM profiles WHERE user_id = $1', [userId]),
+      pool.query('SELECT * FROM subscriptions WHERE user_id = $1 ORDER BY started_at DESC', [userId]),
       pool.query('SELECT * FROM transactions WHERE user_id = $1 ORDER BY tx_date DESC, created_at DESC', [userId]),
       pool.query('SELECT * FROM score_snapshots WHERE user_id = $1 ORDER BY snap_date DESC', [userId]),
       pool.query('SELECT * FROM primary_missions WHERE user_id = $1 ORDER BY created_at DESC', [userId]),
@@ -42,6 +43,7 @@ accountRouter.get('/export', async (req, res) => {
       exportedAt: new Date().toISOString(),
       user: userRes.rows[0] ?? null,
       profile: profileRes.rows[0] ?? null,
+      subscriptions: subRes.rows,
       transactions: txRes.rows,
       scoreSnapshots: scoreRes.rows,
       primaryMissions: primaryRes.rows,
